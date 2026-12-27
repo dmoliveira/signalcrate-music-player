@@ -25,7 +25,7 @@ const assets = new Map()
 
 async function walk(root, directory, visit, recursive = true, onSkip) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
+    if (entry.name.startsWith('.') || entry.name === '$RECYCLE.BIN' || entry.isSymbolicLink()) continue
     const path = join(directory, entry.name)
     if (entry.isDirectory() && recursive) {
       try {
@@ -82,12 +82,31 @@ async function serve(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+  res.setHeader('X-Frame-Options', 'DENY')
+  const url = new URL(req.url, origin)
+  // An explicit link from the public player may open the local UI, but only
+  // that UI can request a session for the folder selected at launch.
+  const navigation = url.pathname === '/' && req.method === 'GET' &&
+    req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document'
   if (req.headers.host !== host + ':' + port || (req.headers.origin && req.headers.origin !== origin)
-    || req.headers['sec-fetch-site'] === 'cross-site' || !['GET', 'HEAD'].includes(req.method)) {
+    || (req.headers['sec-fetch-site'] === 'cross-site' && !navigation)) {
     res.writeHead(403).end()
     return
   }
-  const url = new URL(req.url, origin)
+  const localAction = req.method === 'POST' && req.headers['sec-fetch-site'] === 'same-origin'
+  if (localAction && url.pathname === '/connect' && req.headers['x-signalcrate'] === 'connect') {
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library' }))
+    return
+  }
+  if (localAction && url.pathname === prefix + 'stop' && req.headers['x-signalcrate'] === 'stop') {
+    res.writeHead(204).end()
+    server.close()
+    return
+  }
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(403).end()
+    return
+  }
   if (url.pathname === prefix + 'library') {
     // Serialize simultaneous refreshes so a slow scan cannot overwrite a newer one.
     const scan = scanQueue.then(() => scanLibrary(url.searchParams.get('recursive') !== 'false'))
@@ -100,6 +119,7 @@ async function serve(req, res) {
     const item = music.get(url.pathname.slice(prefix.length))
     if (item && await realpath(item.path) === item.path) return stream(req, res, item.path)
   }
+  if (url.pathname === '/') res.setHeader('X-SignalCrate-Launcher', 'ready')
   const asset = assets.get(url.pathname === '/' ? '/index.html' : url.pathname)
   if (asset) return stream(req, res, asset)
   res.writeHead(404).end()

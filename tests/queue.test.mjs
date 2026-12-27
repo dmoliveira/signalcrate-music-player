@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mergeTracks, newProfile, restoreProfile } from '../src/model.ts'
 import {
   addToPlaylist, enqueue, jumpToQueued, nextTrack, previousTrack, selectTrack, toggleFavorite,
-  toggleShuffle, updateList
+  toggleShuffle, updateList, sourceOrder
 } from '../src/queue.ts'
 
 const songs = ['a', 'b', 'c', 'd']
@@ -82,4 +82,22 @@ test('legacy profiles resume a playlist in order and keep saved settings', () =>
   assert.equal(restored.rate, 1)
   assert.equal(restored.skin, 'Ultraviolet')
   assert.deepEqual(restored.requests, [])
+})
+test('a folder selection keeps autoplay, repeat, shuffle and refresh inside that folder', () => {
+  let p = playlist()
+  p.tracks[1].path = 'NAS/Album/b.mp3'
+  p.tracks[2].path = 'NAS/Album/c.mp3'
+  p = selectTrack(p, 'b', p.list, 'NAS/Album')
+  assert.deepEqual(p.remaining, ['c'])
+  assert.deepEqual(sourceOrder(p), ['b', 'c'])
+  assert.deepEqual(toggleShuffle(p).remaining, ['c'])
+  const last = nextTrack(p, available, true)
+  assert.equal(nextTrack(last, available, true), undefined)
+  assert.equal(nextTrack({ ...last, repeat: 'All' }, available, true).current, 'b')
+  const update = mergeTracks(p, [
+    ...p.tracks, { ...p.tracks[0], id: 'e', path: 'NAS/e.mp3' },
+    { ...p.tracks[1], id: 'f', path: 'NAS/Album/f.mp3' }
+  ], 'NAS')
+  assert.deepEqual(update.remaining, ['c', 'f'])
+  assert.deepEqual(selectTrack(update, 'c', p.list).remaining, ['d', 'e', 'f'])
 })

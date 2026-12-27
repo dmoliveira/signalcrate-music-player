@@ -1,6 +1,25 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bands, formatTime, presets, type Profile } from './model'
 import { Minus, Plus, SlidersVertical } from 'lucide-react'
+
+export function TrackTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const text = ref.current!
+    function measure() {
+      const overflow = Math.max(0, text.scrollWidth - text.clientWidth)
+      text.style.setProperty('--travel', -overflow + 'px')
+      text.style.setProperty('--travel-time', (3 + overflow / 34) + 's')
+      text.toggleAttribute('data-overflow', overflow > 2)
+    }
+    const resize = new ResizeObserver(measure)
+    resize.observe(text)
+    measure()
+    void document.fonts.ready.then(measure)
+    return () => resize.disconnect()
+  }, [title])
+  return <strong title={title}><span key={title} ref={ref}>{title}</span></strong>
+}
 
 export function Meter({ analyzer, ribbon, motion, skin }: {
   analyzer?: AnalyserNode; ribbon: boolean; motion: boolean; skin: Profile['skin']
@@ -14,6 +33,7 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
     const bars = element.closest('.deck')?.querySelectorAll<HTMLElement>('.logo-bars i')
+    const player = element.closest<HTMLElement>('.player')
     const accent = getComputedStyle(element).getPropertyValue('--accent')
     const active = () => !!analyzer && motion && !reduced.matches
     const columns = 24
@@ -46,6 +66,8 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
           levels[i] = Math.max(value / 255, levels[i] - elapsed * 2.5)
           peaks[i] = Math.max(levels[i], peaks[i] - elapsed * 0.8)
         }
+        const energy = Math.sqrt(levels.reduce((sum, value) => sum + value * value, 0) / columns)
+        player?.style.setProperty('--energy', energy.toFixed(2))
         bars?.forEach((bar, i) => {
           const amplitude = Math.max(...levels.subarray(i * 5, i * 5 + 5))
           bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
@@ -91,6 +113,7 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       data.fill(0)
       levels.fill(0)
       peaks.fill(0)
+      player?.style.removeProperty('--energy')
       bars?.forEach(bar => bar.style.removeProperty('--level'))
       draw()
     }
@@ -102,6 +125,7 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       cancelAnimationFrame(frame)
       reduced.removeEventListener('change', refresh)
       resize.disconnect()
+      player?.style.removeProperty('--energy')
     }
   }, [analyzer, ribbon, motion, skin])
   return <canvas className="meter" ref={canvas} aria-hidden="true" />

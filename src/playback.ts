@@ -185,8 +185,8 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       setPeaks([])
       setCover(undefined)
       notify('')
-      const { current, history, remaining, requests, playingList } = plan
-      update({ current, history, remaining, requests, playingList, position: at })
+      const { current, history, remaining, requests, playingList, playingFolder } = plan
+      update({ current, history, remaining, requests, playingList, playingFolder, position: at })
       savePosition(profile.id, item.id, at)
       await player.load(data, item.id, at)
       if (ticket !== intent.current) return
@@ -215,9 +215,9 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     }
   }
 
-  function play(id: string, list: string) {
-    if (id === profile.current && list !== 'queue') return playPause()
-    return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list))
+  function play(id: string, list: string, folder?: string) {
+    if (id === profile.current && list !== 'queue' && folder === profile.playingFolder) return playPause()
+    return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list, folder))
   }
 
   function playImported(imported: Profile, first: Track) {

@@ -1,4 +1,4 @@
-import type { Profile } from './model'
+import { trackFolder, type Profile } from './model.ts'
 
 export function shuffled(ids: string[], random = Math.random) {
   const order = [...ids]
@@ -12,7 +12,11 @@ export function shuffled(ids: string[], random = Math.random) {
 }
 
 export function sourceOrder(profile: Profile, list = profile.playingList || profile.list) {
-  return list === 'favorites' ? profile.favorites : profile.lists.find(item => item.id === list)?.tracks || []
+  if (list === 'favorites') return profile.favorites
+  const ids = profile.lists.find(item => item.id === list)?.tracks || []
+  if (!profile.playingFolder || list !== profile.playingList) return ids
+  const folder = new Set(profile.tracks.filter(track => trackFolder(track) === profile.playingFolder).map(track => track.id))
+  return ids.filter(id => folder.has(id))
 }
 
 function remember(profile: Profile, id: string) {
@@ -21,15 +25,16 @@ function remember(profile: Profile, id: string) {
     : profile.history
 }
 
-export function selectTrack(profile: Profile, id: string, list: string): Profile {
-  const order = sourceOrder(profile, list)
+export function selectTrack(profile: Profile, id: string, list: string, folder?: string): Profile {
+  const selected = { ...profile, playingList: list, playingFolder: folder }
+  const order = sourceOrder(selected)
   const requests = profile.requests.filter(track => track !== id)
   const manual = new Set(requests)
   const candidates = profile.shuffle
     ? shuffled(order.filter(track => track !== id))
     : order.slice(order.indexOf(id) + 1)
   return {
-    ...profile, playingList: list, current: id, position: 0, requests,
+    ...selected, current: id, position: 0, requests,
     history: remember(profile, id), remaining: candidates.filter(track => !manual.has(track))
   }
 }
@@ -94,7 +99,7 @@ export function previousTrack(profile: Profile): Profile | undefined {
     const order = sourceOrder(profile)
     const i = order.indexOf(profile.current || '')
     const previous = order[i - 1] || (profile.repeat === 'All' ? order.at(-1) : undefined)
-    return previous ? selectTrack(profile, previous, profile.playingList || profile.list) : undefined
+    return previous ? selectTrack(profile, previous, profile.playingList || profile.list, profile.playingFolder) : undefined
   }
   const requests = profile.requests.filter(id => id !== last && id !== profile.current)
   if (profile.current && profile.current !== last) requests.unshift(profile.current)
@@ -129,7 +134,8 @@ export function addToPlaylist(profile: Profile, list: string, id: string): Profi
   const target = profile.lists.find(item => item.id === list)
   if (!target || target.tracks.includes(id)) return profile
   const lists = profile.lists.map(item => item.id === list ? { ...item, tracks: [...item.tracks, id] } : item)
-  if (profile.current && profile.playingList === list && !profile.requests.includes(id) && !profile.remaining.includes(id)) {
+  const inFolder = !profile.playingFolder || profile.tracks.some(item => item.id === id && trackFolder(item) === profile.playingFolder)
+  if (inFolder && profile.current && profile.playingList === list && !profile.requests.includes(id) && !profile.remaining.includes(id)) {
     return { ...profile, lists, remaining: [...profile.remaining, id] }
   }
   return { ...profile, lists }

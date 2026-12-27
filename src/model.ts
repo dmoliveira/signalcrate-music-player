@@ -52,6 +52,7 @@ export type Profile = {
   remaining: string[]
   history: string[]
   playingList?: string
+  playingFolder?: string
 }
 export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 
@@ -100,6 +101,10 @@ export function formatTime(value?: number) {
   return (hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes) +
     ':' + String(seconds % 60).padStart(2, '0')
 }
+export function trackFolder(track: Track) {
+  return track.folder ? track.path.slice(0, track.path.lastIndexOf('/')) : ''
+}
+
 export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true, partial = false) {
   const all = new Map(profile.tracks.map(track => [track.id, track]))
   const found = new Set(incoming.map(track => track.id))
@@ -138,11 +143,14 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
     const addedIds = new Set(added)
     const list = lists.find(item => item.id === profile.list)!
     for (const id of list.tracks) {
-      if (addedIds.has(id)) remaining.push(id)
+      if (addedIds.has(id) && (!profile.playingFolder || trackFolder(all.get(id)!) === profile.playingFolder)) {
+        remaining.push(id)
+      }
     }
   }
   return {
     ...profile, tracks: [...all.values()], lists, folders, current, position: current ? profile.position : 0,
+    playingFolder: current ? profile.playingFolder : undefined,
     favorites: keep(profile.favorites), history: keep(profile.history), requests: keep(profile.requests), remaining
   }
 }

@@ -51,9 +51,9 @@ test('folder input uses the same depth and track identifiers as handle-based acc
   const files = (await scan(root)).tracks.map(t => ({
     name: t.path.split('/').pop(), webkitRelativePath: t.path, type: 'audio/mpeg'
   }))
-  const full = collect(files, 'Music')
+  const full = collect([...files].reverse(), 'Music')
   const shallow = collect(files, 'Music', false)
-  assert.equal(full.length, 3)
+  assert.deepEqual(full.map(item => item.track.path), files.map(file => file.webkitRelativePath))
   assert.equal(shallow.length, 1)
   assert.equal(shallow[0].track.id, (await scan(root, false)).tracks[0].id)
 })
@@ -98,4 +98,16 @@ test('a refresh retains discovered tags and removes deleted tracks from favorite
   assert.deepEqual(updated.requests, [tracks[0].id])
   assert.deepEqual(updated.remaining, [])
   assert.equal(updated.current, undefined)
+})
+test('system folders are ignored and filenames are displayed without underscores', async () => {
+  const folder = directory('Music', [
+    directory('$RECYCLE.BIN', [song('old.mp3')]),
+    directory('.hidden', [song('ignore.mp3')]),
+    song('New_Track.mp3')
+  ])
+  for (const read of [scan, scanDropped]) {
+    const result = await read(folder)
+    assert.deepEqual(result.tracks.map(t => t.title), ['New Track'])
+    assert.equal(result.tracks[0].path, 'Music/New_Track.mp3')
+  }
 })

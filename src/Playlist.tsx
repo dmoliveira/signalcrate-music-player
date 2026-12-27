@@ -1,37 +1,50 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  ArrowDown, ArrowUp, Ellipsis, FolderOpen, HardDrive, Heart, ListMusic, ListPlus, Music,
-  Plus, Search, SkipForward, Trash2, Waves, X
+  ArrowDown, ArrowUp, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
+  Plus, Search, SkipForward, Trash2, X
 } from 'lucide-react'
-import { formatTime, moveTrack, type Profile, type Track } from './model'
+import { formatTime, moveTrack, trackFolder, type Profile, type Track } from './model'
 import { enqueue, toggleFavorite, updateList } from './queue'
 import type { UpdateProfile } from './playback'
 
 type View = 'playlist' | 'queue' | 'favorites'
 
-export function Playlist({ profile: p, update, index, available, playing, play, open, aboutTrack, subfolders, busy }: {
+export function Playlist({ profile: p, update, index, available, playing, play, open, aboutTrack, subfolders, busy, connect }: {
   profile: Profile; update: UpdateProfile; index: Map<string, Track>; available: Set<string>
-  playing: boolean; play: (id: string, list: string) => void
+  playing: boolean; play: (id: string, list: string, folder?: string) => void
   open: (target: 'playlist' | 'sources' | 'files' | 'rename') => void
   aboutTrack: (track: Track, add?: boolean) => void; subfolders: React.ReactNode; busy: boolean
+  connect?: () => void
 }) {
   const [view, setView] = useState<View>('playlist')
   const [search, setSearch] = useState('')
+  const [selectedFolder, setSelectedFolder] = useState(p.playingList === p.list ? p.playingFolder || '' : '')
   const [actionId, setActionId] = useState<string>()
   const list = p.lists.find(item => item.id === p.list)!
   const favorites = useMemo(() => new Set(p.favorites), [p.favorites])
   const priority = useMemo(() => new Set(p.requests), [p.requests])
   const queued = p.requests.length + p.remaining.length
+  const folders = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const id of list.tracks) {
+      const track = index.get(id)
+      if (!track?.folder) continue
+      const path = trackFolder(track)
+      counts.set(path, (counts.get(path) || 0) + 1)
+    }
+    return [...counts].sort(([a], [b]) => a.localeCompare(b))
+  }, [index, list.tracks])
+  const folder = view === 'playlist' && folders.some(([path]) => path === selectedFolder) ? selectedFolder : ''
   const entries = useMemo(() => {
     const ids = view === 'queue' ? [...p.requests, ...p.remaining] : view === 'favorites' ? p.favorites : list.tracks
     const term = search.trim().toLocaleLowerCase()
     return ids.flatMap((id, i) => {
       const item = index.get(id)
-      if (!item) return []
+      if (!item || (folder && trackFolder(item) !== folder)) return []
       if (term && ![item.title, item.artist, item.album, item.path].some(value => value?.toLocaleLowerCase().includes(term))) return []
       return [{ item, ordinal: i }]
     })
-  }, [index, list.tracks, view, search, p.favorites, p.requests, p.remaining])
+  }, [index, list.tracks, view, search, folder, p.favorites, p.requests, p.remaining])
   const actions = actionId ? index.get(actionId) : undefined
   const ref = useRef<HTMLOListElement>(null)
   const drag = useRef(-1)
@@ -60,12 +73,15 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       setWindow(prev => ({ ...prev, top: element.scrollTop }))
     }
   }, [p.current, view, window.row, p.list])
-  const switchView = (value: View) => {
-    setView(value)
-    setSearch('')
+  function resetScroll() {
     setActionId(undefined)
     if (ref.current) ref.current.scrollTop = 0
     setWindow(prev => ({ ...prev, top: 0 }))
+  }
+  function switchView(value: View) {
+    setView(value)
+    setSearch('')
+    resetScroll()
   }
   function move(from: number, to: number) {
     update(prev => updateList(prev, moveTrack(list.tracks, from, to)))
@@ -82,7 +98,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     event.preventDefault()
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : row + (event.key === 'ArrowDown' ? 1 : -1)
     if (next < 0 || next >= entries.length) return
-    if (event.altKey && view === 'playlist' && !search) move(row, next)
+    if (event.altKey && view === 'playlist' && !search && !folder) move(row, next)
     const top = next * window.row
     if (top < element.scrollTop) element.scrollTop = top
     if (top + window.row > element.scrollTop + element.clientHeight) element.scrollTop = top + window.row - element.clientHeight
@@ -97,6 +113,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <ListMusic size={19} />
       <select aria-label="Choose playlist" className="listname" value={p.list} onChange={event => {
         update({ list: event.target.value })
+        setSelectedFolder('')
         switchView('playlist')
       }}>
         {p.lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -113,16 +130,25 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <button aria-pressed={view === 'queue'} onClick={() => switchView('queue')}>Up next <span>{queued}</span></button>
       <button aria-pressed={view === 'favorites'} onClick={() => switchView('favorites')}>Favorites <span>{favorites.size}</span></button>
     </div>
-    {(entries.length > 0 || search) && <label className="search">
+    {(entries.length > 0 || search || folder) && <div className="search">
       <Search size={17} />
       <input placeholder="Find a track" aria-label="Find a track" value={search} onChange={event => {
         setSearch(event.target.value)
-        if (ref.current) ref.current.scrollTop = 0
-        setWindow(prev => ({ ...prev, top: 0 }))
+        resetScroll()
       }} />
       {search && <button aria-label="Clear search" onClick={() => setSearch('')}><X /></button>}
+      {view === 'playlist' && folders.length > 1 && <div className={'folder-filter' + (folder ? ' filtered' : '')}>
+        <FolderTree aria-hidden="true" size={16} />
+        <select aria-label="Filter by folder" title={folder || 'All folders'} value={folder} onChange={event => {
+          setSelectedFolder(event.target.value)
+          resetScroll()
+        }}>
+          <option value="">All folders</option>
+          {folders.map(([path, count]) => <option key={path} value={path}>{path} ({count})</option>)}
+        </select>
+      </div>}
       {view === 'queue' && !search && <button onClick={() => update({ remaining: [], requests: [] })}>Clear queue</button>}
-    </label>}
+    </div>}
     {!entries.length && <div className="empty">
       {search ? <><Search size={26} /><strong>No matching tracks</strong>
         <button className="outline" onClick={() => setSearch('')}>Clear search</button></> :
@@ -130,10 +156,12 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
           <span>Use the track menu to play a song next or add it to the end.</span></> :
         view === 'favorites' ? <><Heart size={26} /><strong>No favorites yet</strong>
           <span>Click the heart beside a track to save it here.</span></> :
-        <><Music size={26} /><strong>Drop a folder or audio files here</strong>
-          <span>Drag a mounted network folder from Finder or File Explorer.</span>
+        <><Music size={26} /><strong>{connect ? 'Play from your mounted folder' : 'Drop a folder or audio files here'}</strong>
+          <span>{connect ? 'Use the folder selected in the Mac launcher.' : 'Drag a mounted network folder from Finder or File Explorer.'}</span>
           <div className="folder-actions">
-            <button className="outline" disabled={busy} onClick={() => open('sources')}><FolderOpen />Add folder</button>
+            <button className={connect ? 'accent' : 'outline'} disabled={busy} onClick={() => connect ? connect() : open('sources')}>
+              <FolderOpen />{connect ? 'Connect mounted folder' : 'Add folder'}
+            </button>
             {subfolders}
           </div></>}
     </div>}
@@ -148,17 +176,19 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
         const active = item.id === p.current
         const favorite = favorites.has(item.id)
         return <li key={item.id} aria-setsize={entries.length} aria-posinset={row + 1}
-          className={active ? 'active' : ''} draggable={view === 'playlist' && !search}
+          className={active ? 'active' : ''} draggable={view === 'playlist' && !search && !folder}
           onDragStart={event => { drag.current = ordinal; event.dataTransfer.setData('text/plain', item.title) }}
           onDragEnd={() => { drag.current = -1 }}
           onDrop={event => {
-            if (event.dataTransfer.files.length || search || drag.current < 0) return
+            if (event.dataTransfer.files.length || search || folder || drag.current < 0) return
             move(drag.current, ordinal)
           }}>
           <button className="row" title={item.path} data-row={row} aria-current={active ? 'true' : undefined}
             onKeyDown={event => keys(event, row)}
-            onClick={() => play(item.id, view === 'playlist' ? p.list : view)}>
-            <span className="index">{active && playing ? <Waves /> : String(ordinal + 1).padStart(2, '0')}</span>
+            onClick={() => play(item.id, view === 'playlist' ? p.list : view, folder || undefined)}>
+            <span className="index">{active && playing ? <span className="playing-bars" aria-label="Playing">
+              <i /><i /><i /><i />
+            </span> : String(ordinal + 1).padStart(2, '0')}</span>
             <span className="row-label"><strong>{item.title}</strong>
               <small>{item.artist || item.path.split('/').slice(1, -1).join(' / ')}</small>
             </span>
@@ -193,7 +223,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       {view !== 'queue' && action('Add to end of queue', <ListPlus />, () => update(prev => enqueue(prev, actions.id, false)))}
       {action('Add to playlist', <ListPlus />, () => aboutTrack(actions, true))}
       {action('Track details', <HardDrive />, () => aboutTrack(actions))}
-      {view === 'playlist' && <>
+      {view === 'playlist' && !folder && !search && <>
         {action('Move up', <ArrowUp />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) - 1), list.tracks[0] === actions.id)}
         {action('Move down', <ArrowDown />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) + 1), list.tracks.at(-1) === actions.id)}
       </>}

@@ -7,8 +7,9 @@ import {
 } from 'lucide-react'
 import { usePointer } from './cursor'
 import { registerStreams } from './stream'
-import { Equalizer, Meter, Timeline } from './Display'
-import { collect, describe, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
+import { Equalizer, Meter, Timeline, TrackTitle } from './Display'
+import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
+import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
 import { cacheSizes, formatTime, mergeTracks, newProfile, skins, speeds, type Profile, type Track } from './model'
 import { readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
@@ -19,8 +20,6 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import './motion.css'
 
-const local = location.hostname === '127.0.0.1' && location.hash.match(/^#local=([a-f0-9-]{36})$/)
-const libraryUrl = local ? '/local/' + local[1] + '/library' : undefined
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 registerStreams()
 
@@ -75,7 +74,10 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   const [modal, setModal] = useState<keyof typeof titles>()
   const [notice, setNotice] = useState('')
   const [localName, setLocalName] = useState('')
+  const localLibrary = useRef('')
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState('')
+  const scanRequest = useRef<AbortController>(null)
   const [available, setAvailable] = useState(new Set<string>())
   const [saved, setSaved] = useState(new Set<string>())
   const [details, setDetails] = useState<Track>()
@@ -97,7 +99,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
 
   useEffect(() => {
     let mounted = true
-    if (libraryUrl) void openLocalLibrary()
+    if (hasLauncherSession()) void openLocalLibrary()
     for (const name of p.folders) {
       void getFolder(p.id, name).then(async handle => {
         if (!mounted || !handle) return
@@ -112,7 +114,10 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         if (mounted) setNotice('Reconnect ' + name + ' to access its files.')
       })
     }
-    return () => { mounted = false }
+    return () => {
+      mounted = false
+      scanRequest.current?.abort()
+    }
   }, [p.id])
 
   useEffect(() => {
@@ -151,47 +156,80 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     update(prev => mergeTracks(prev, tracks, folder, p.includeSubfolders))
     setNotice('')
     setModal(undefined)
-    if (autoplay && !p.current && !list.tracks.length) {
+    if (autoplay && !folder && !p.current && !list.tracks.length) {
       void playback.playImported(mergeTracks(p, tracks, folder, p.includeSubfolders), tracks[0])
     }
   }
-  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, AudioSource>; skipped?: number }) {
+  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, AudioSource>; skipped?: number }, preview = false) {
     if (!result.tracks.length) {
       setNotice(p.includeSubfolders
         ? 'No supported audio files found. Your playlist is unchanged.'
         : 'No audio in this folder. Enable Include subfolders and try again.')
       return false
     }
-    for (const track of p.tracks) {
-      if (track.folder !== name || result.handles.has(track.id)) continue
-      if (p.includeSubfolders || track.path.split('/').length <= 2) files.current.delete(track.id)
+    if (!preview) {
+      for (const track of p.tracks) {
+        if (track.folder !== name || result.handles.has(track.id)) continue
+        if (p.includeSubfolders || track.path.split('/').length <= 2) files.current.delete(track.id)
+      }
     }
     for (const [id, file] of result.handles) files.current.set(id, file)
     setAvailable(new Set(files.current.keys()))
-    update(prev => mergeTracks(prev, result.tracks, name, p.includeSubfolders, !!result.skipped))
+    update(prev => mergeTracks(prev, result.tracks, name, p.includeSubfolders, preview || !!result.skipped))
     setModal(undefined)
     setNotice(result.skipped ? 'Some items could not be read. Previous playlist entries were kept.' : '')
     return true
   }
   async function openLocalLibrary() {
-    if (!libraryUrl) return
+    if (!isLauncher || busy) return
+    const request = new AbortController()
+    scanRequest.current = request
     setBusy(true)
+    setNotice('')
+    setReading('Connecting to the mounted folder…')
     try {
-      const response = await fetch(libraryUrl + '?recursive=' + p.includeSubfolders)
-      if (!response.ok) throw new Error('Folder unavailable')
-      const { folder, items, skipped } = await response.json() as {
-        folder: string; items: { name: string; url: string }[]; skipped?: number
+      const url = await connectLauncher(request.signal)
+      localLibrary.current = url
+      if (p.includeSubfolders && !p.tracks.length) {
+        // Expose top-level songs immediately while the rest of the share is being read.
+        const preview = await readMountedFolder(url, false, request.signal)
+        if (request.signal.aborted) return
+        if (preview.tracks.length) {
+          addFolder(preview.folder, preview, true)
+          setLocalName(preview.folder)
+        }
       }
-      const handles = new Map<string, string>()
-      const tracks = items.map(item => {
-        const track = describe(folder + '/' + item.name, folder)
-        handles.set(track.id, item.url)
-        return track
-      }).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
-      if (addFolder(folder, { tracks, handles, skipped })) setLocalName(folder)
+      setReading(p.includeSubfolders ? 'Reading subfolders…' : 'Reading folder…')
+      const result = await readMountedFolder(url, p.includeSubfolders, request.signal)
+      if (request.signal.aborted) return
+      if (addFolder(result.folder, result)) setLocalName(result.folder)
     } catch {
-      setNotice('The local player cannot reach the folder. Check the mounted share and reopen SignalCrate.command.')
-    } finally { setBusy(false) }
+      if (!request.signal.aborted) {
+        setNotice('The local player cannot reach the folder. Check the mounted share and reopen SignalCrate.command.')
+      }
+    } finally {
+      if (!request.signal.aborted) {
+        setBusy(false)
+        setReading('')
+      }
+    }
+  }
+  async function disconnect() {
+    try {
+      await stopLauncher(localLibrary.current)
+      playback.rememberPosition()
+      engine.current?.stop()
+      for (const [id, file] of files.current) {
+        if (typeof file === 'string') files.current.delete(id)
+      }
+      setAvailable(new Set(files.current.keys()))
+      setLocalName('')
+      localLibrary.current = ''
+      setModal(undefined)
+      setNotice('Local launcher stopped. Open SignalCrate.command to listen again.')
+    } catch {
+      setNotice('The launcher is unavailable. Check the local connection.')
+    }
   }
   async function dropMusic(data: DataTransfer) {
     if (busy) return
@@ -216,7 +254,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     } finally { setBusy(false) }
   }
   async function importFolder(name?: string) {
-    if (libraryUrl && name === localName) return openLocalLibrary()
+    if (isLauncher && name === localName) return openLocalLibrary()
     if (!folderPicker || (name && !folders.current.has(name))) {
       directoryInput.current?.click()
       return
@@ -280,6 +318,8 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   </label>
   const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void) =>
     <button aria-label={title} title={title} aria-pressed={pressed} onClick={action}>{icon}</button>
+  const connect = isLauncher && !localName
+  const scanStatus = reading || 'Reading folder…'
   const favorite = track && p.favorites.includes(track.id)
   const deckStyle = (p.compact ? ' compact' : '') + (p.showQueue ? '' : ' single') + (dragging ? ' dragging' : '')
   return <div className={'deck' + deckStyle}
@@ -317,13 +357,13 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
             if (track) { setDetails(track); setModal('track') }
             else setModal('sources')
           }}>
-            <img src={cover || './cover.webp'} alt="" onError={event => {
+            <img key={track?.id || 'idle'} src={cover || './cover.webp'} alt="" onError={event => {
               if (cover) event.currentTarget.src = './cover.webp'
             }} />
           </button>
           <div className="track-info">
             <div className="track-top">
-              <strong title={track?.title}>{track?.title || 'Choose your music'}</strong>
+              <TrackTitle title={track?.title || 'Choose your music'} />
               {track && settings('Favorite current track', <Heart fill={favorite ? 'currentColor' : 'none'} />,
                 !!favorite, () => update(prev => toggleFavorite(prev, track.id)))}
             </div>
@@ -333,7 +373,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
             <button className="visual" aria-label="Switch visualizer" title={p.ribbon ? 'Show spectrum' : 'Show ribbon'}
               onClick={() => update({ ribbon: !p.ribbon })}>
               <span aria-hidden="true" className={'tape ' + (!track ? 'idle' : buffering ? 'buffering' : playing ? 'playing' : 'paused')}
-                style={{ backgroundImage: 'url(./tape-states.webp)' }}>
+                style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
                 <i className="reel left" /><i className="reel right" />
               </span>
               <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={p.animations} skin={p.skin} />
@@ -379,14 +419,19 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       </section>
       {p.showEq && !p.compact && <Equalizer profile={p} update={update} />}
     </div>
-    {(notice || error || busy) && <div className="notice" role="status">{busy ? 'Reading folder…' : error || notice}
+    {(notice || error) && !busy && <div className="notice" role="status">{error || notice}
       {!busy && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
     </div>}
     {p.showQueue && !p.compact && <Playlist profile={p} update={update} index={index} available={available}
       playing={playing} play={playback.play} busy={busy} subfolders={subfolders}
+      connect={connect ? openLocalLibrary : undefined}
       open={target => target === 'files' ? fileInput.current?.click() : setModal(target)}
       aboutTrack={(item, add) => { setDetails(item); setModal(add ? 'add' : 'track') }} />}
-    <footer><button onClick={() => setModal('sources')}><FolderOpen />Music sources</button>
+    <footer><button aria-label="Music sources" onClick={() => setModal('sources')}>
+        <FolderOpen />Music sources
+        {localName && !busy && <span className="connected"><i />{localName}</span>}
+      </button>
+      {busy && <span className="scan-status" role="status"><i />{scanStatus}</span>}
       <button className="cache-link" title="Playback cache" aria-label="Playback cache" onClick={() => setModal('cache')}>
         <HardDrive />{p.cacheMiB ? (cache.bytes / 1048576).toFixed(1) + ' / ' + p.cacheMiB + ' MiB' : 'Cache off'}
       </button>
@@ -468,7 +513,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       </>}
       {modal === 'cache' && <>
         <p>Recently read audio stays in memory for this tab. Your browser and operating system manage their own playback buffers.</p>
-        {libraryUrl && <p>The local launcher reads the mounted folder in small ranges. If the cache is unavailable, playback uses a direct stream.</p>}
+        {isLauncher && <p>The local launcher reads the mounted folder in small ranges. If the cache is unavailable, playback uses a direct stream.</p>}
         <div className="cache-used"><strong>{(cache.bytes / 1048576).toFixed(2)} MiB</strong>
           <span>{cache.streaming ? 'In memory' : engine.current?.audio.src ? 'Direct playback' : 'No active stream'}</span>
         </div>
@@ -485,26 +530,45 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         <p>Clearing the cache keeps your playlists and files. Closing the tab releases the cache.</p>
       </>}
       {modal === 'sources' && <>
-        <p>Select the parent folder on your mounted SMB share. If Open is disabled, cancel the picker and drag the folder from Finder onto the player.</p>
-        {libraryUrl ? <button className="choice" disabled={busy} onClick={() => void openLocalLibrary()}>
-          <RefreshCw />Refresh local folder
-        </button> : <a className="local-option" href={release + '/releases/latest/download/SignalCrate-Mac.zip'}>
-          <HardDrive />Browser blocks the share? Download the Mac launcher
-        </a>}
+        {isLauncher ? <>
+          <button className="choice" aria-label={localName ? 'Refresh local folder' : 'Connect mounted folder'}
+            disabled={busy} onClick={() => void openLocalLibrary()}>
+            <RefreshCw />{localName ? 'Refresh local folder' : 'Connect mounted folder'}
+            {localName && <span>{localName}</span>}
+          </button>
+        </> : <>
+          <p>Choose a mounted folder or drag it from Finder or File Explorer onto the player.</p>
+          {folderPicker && <button className="choice" disabled={busy} onClick={() => void importFolder()}>
+            <FolderOpen />Open read-only folder
+          </button>}
+          <button className="choice" disabled={busy} onClick={() => directoryInput.current?.click()}>
+            <FolderOpen />Use browser folder picker
+          </button>
+          <p className="picker-hint">If Chrome says “Upload”, it’s asking for local access. The player reads your files on this device.</p>
+        </>}
         {subfolders}
-        <p>Applies to new imports and refreshes. Existing playlist entries stay in place.</p>
         {p.folders.filter(name => name !== localName).map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
           <RefreshCw />{name}<span>{saved.has(name) ? 'Refresh' : 'Reconnect'}</span>
         </button>)}
-        {folderPicker && <button className="choice" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Open read-only folder</button>}
-        <button className="choice" disabled={busy} onClick={() => directoryInput.current?.click()}><FolderOpen />Use browser folder picker</button>
-        <p>The browser may call this “Upload.” SignalCrate only reads the files locally.</p>
-        <button className="choice" onClick={() => fileInput.current?.click()}><Music />Choose individual files</button>
-        <p>File access may need to be renewed after a reload. Your music stays on your device or network.</p>
-        {(notice || busy) && <p role="status">{busy ? 'Reading folder…' : notice}</p>}
+        {isLauncher && <button className="choice" disabled={busy} onClick={() => directoryInput.current?.click()}>
+          <FolderOpen />Add another folder
+        </button>}
+        <button className="choice" disabled={busy} onClick={() => fileInput.current?.click()}><Music />Choose individual files</button>
+        {isLauncher && localName && <button className="stop-launcher" disabled={busy} onClick={() => void disconnect()}>
+          Stop local launcher
+        </button>}
+        {!isLauncher && <div className="launcher-card">
+          <h3><HardDrive />Mac launcher</h3>
+          <p>If the browser blocks your share, start SignalCrate.command with the mounted folder.</p>
+          <div className="launcher-actions">
+            <a className="local-option" href={launcherOrigin + '/'} target="_blank" rel="noreferrer">Open local player</a>
+            <a href={release + '/releases/latest/download/SignalCrate-Mac.zip'}>Download for Mac</a>
+          </div>
+        </div>}
+        {(notice || busy) && <p role="status">{busy ? scanStatus : notice}</p>}
       </>}
       {modal === 'help' && <>
-        <p>Choose audio files or a mounted network folder. Click a track to play it. Drag rows to change the order.</p>
+        <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
         <p>Click the spectrum to switch visuals. Use the palette to change skins and the sliders to shape the sound.</p>
         <p>Space plays or pauses. Use ← and → to seek five seconds. N and P skip tracks, F saves a favorite, M mutes, and / searches. Use Alt + ↑ or ↓ on a playlist row to move it.</p>

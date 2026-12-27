@@ -11,20 +11,24 @@ export const folderPicker = (globalThis as typeof globalThis & {
 }).showDirectoryPicker?.bind(globalThis)
 
 const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
+const collator = new Intl.Collator(undefined, { numeric: true })
+export const byPath = (a: Track, b: Track) => collator.compare(a.path, b.path)
 export function describe(path: string, folder?: string, file?: File): Track {
   const name = path.split('/').pop()!
   const id = JSON.stringify([folder || '', path, folder ? 0 : file?.size, folder ? 0 : file?.lastModified])
-  return { id, path, source: folder || 'Local files', folder, title: name.replace(supported, '') }
+  return { id, path, source: folder || 'Local files', folder, title: name.replace(supported, '').replace(/_+/g, ' ') }
 }
 
 export function collect(files: File[], folder?: string, recursive = true) {
   const entries = files.filter(file => {
+    if (folder && file.webkitRelativePath.split('/').some(part => part.startsWith('.') || part === '$RECYCLE.BIN')) return false
     if (!recursive && folder && file.webkitRelativePath.split('/').length > 2) return false
     return supported.test(file.name) || file.type.startsWith('audio/')
   })
-  return entries.map(file => ({
+  const music = entries.map(file => ({
     track: describe(file.webkitRelativePath || file.name, folder, file), file
   }))
+  return folder ? music.sort((a, b) => byPath(a.track, b.track)) : music
 }
 
 export async function scan(root: Folder, recursive = true) {
@@ -33,7 +37,7 @@ export async function scan(root: Folder, recursive = true) {
   const handles = new Map<string, FileSystemFileHandle>()
   async function walk(dir: Folder, relative: string) {
     for await (const item of dir.values()) {
-      if (item.name.startsWith('.')) continue
+      if (item.name.startsWith('.') || item.name === '$RECYCLE.BIN') continue
       const path = relative + item.name
       if (item.kind === 'directory') {
         if (recursive) {
@@ -52,7 +56,7 @@ export async function scan(root: Folder, recursive = true) {
     }
   }
   await walk(root, root.name + '/')
-  tracks.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+  tracks.sort(byPath)
   return { tracks, handles, skipped }
 }
 
@@ -69,7 +73,7 @@ export async function scanDropped(root: FileSystemDirectoryEntry, recursive = tr
       const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
       if (!batch.length) break
       for (const item of batch) {
-        if (item.name.startsWith('.')) continue
+        if (item.name.startsWith('.') || item.name === '$RECYCLE.BIN') continue
         const path = relative + item.name
         if (item.isDirectory && recursive) {
           try {
@@ -91,7 +95,7 @@ export async function scanDropped(root: FileSystemDirectoryEntry, recursive = tr
     }
   }
   await walk(root, root.name + '/')
-  tracks.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+  tracks.sort(byPath)
   return { tracks, handles, skipped }
 }
 

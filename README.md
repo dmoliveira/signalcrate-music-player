@@ -32,6 +32,7 @@
 
 - Open a track’s **…** menu to play it next, move it to the end of the queue or add it to another playlist. **Up next** shows the upcoming order. Select any entry to jump to it.
 - Click a heart to keep a track in **Favorites**. Search by title, artist, album or file path. The player learns track details as you listen.
+- Use **Filter by folder** to browse a directory within a playlist. Start a track there to queue that folder. Select **All folders** and start a track to play across the entire playlist again.
 - Choose **1×** to change speed or set a sleep timer. The equalizer has ten bands, a preamp and five presets. Double-click a band to reset it.
 - Click the profile name to create another profile. Each keeps its own playlists, favorites, queue, EQ, volume, skin and playback position.
 
@@ -51,9 +52,12 @@ Desktop Chrome and Edge support a read-only folder picker. Other browsers may us
 
 Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/latest/download/SignalCrate-Mac.zip). It runs the same player on your Mac and reads the selected folder through the operating system. It needs Node.js 24 or newer.
 
-1. Mount the SMB share in Finder. Expand the ZIP and open **SignalCrate.command**. Choose the parent music folder when macOS asks.
+1. Mount the SMB share in Finder. Expand the ZIP and open **SignalCrate.command**. Choose the parent music folder when macOS asks. The launcher opens a local player and makes top-level tracks available while it scans subfolders.
 2. If the picker is unavailable, open Terminal, drag **SignalCrate.command** into the window, type a space, drag the music folder into the same window and press Return. From a built checkout you can also run `./SignalCrate.command "/Volumes/Music/Albums"`.
-3. Keep the Terminal window open while listening. Press Control-C to stop the local server. The launcher binds to `127.0.0.1:4187`, serves only the chosen music folder and streams audio with range requests. Its profiles are stored separately from the GitHub Pages site. Choose **Music sources → Refresh local folder** after adding or removing tracks on the share.
+3. Keep the Terminal window open while listening. Use **Music sources → Stop local launcher** or press Control-C in Terminal to stop the local server.
+4. To reopen a running launcher from GitHub Pages, choose **Music sources → Open local player**, then **Connect mounted folder**. The local player keeps its profiles separately from the public site. Use **Refresh local folder** to pick up changes on the share.
+
+The launcher listens on `127.0.0.1:4187` and serves only the folder chosen at startup. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 
 ## 🗃️ Playback cache
 
