@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { bands, formatTime, presets, type Profile } from './model'
-import { Grip, Minus, Plus, SlidersVertical } from 'lucide-react'
+import { Minus, Plus, SlidersVertical } from 'lucide-react'
 
 export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -50,12 +50,12 @@ export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: b
           }
         }
       }
-      if (analyzer) frame = requestAnimationFrame(draw)
+      if (analyzer && !reduced.matches) frame = requestAnimationFrame(draw)
     }
     draw()
     const resize = new ResizeObserver(drawOnce)
     function drawOnce() {
-      if (!analyzer) draw()
+      if (!analyzer || reduced.matches) draw()
     }
     resize.observe(element)
     return () => {
@@ -92,7 +92,7 @@ export function Equalizer({ profile, update }: { profile: Profile; update: (chan
     else update({ gains: profile.gains.map((v, i) => i === index - 1 ? gain : v), preset: 'Custom' })
   }
   return <section className="panel eq" aria-label="Equalizer">
-    <div className="panel-title"><Grip size={17} /><h2>Equalizer</h2>
+    <div className="panel-title"><SlidersVertical size={17} /><h2>Equalizer</h2>
       <button className="toggle" role="switch" aria-checked={profile.eq} aria-label="Equalizer enabled"
         onClick={() => update({ eq: !profile.eq })}><span /></button>
       <select aria-label="Equalizer preset" value={profile.preset} onChange={event => {

@@ -110,14 +110,12 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     }
   }, [p.id])
   useEffect(() => { player.current?.apply(p) }, [p])
-  useEffect(() => {
-    const audio = player.current?.audio
-    if (!audio) return
+  function bindAudio(audio: HTMLAudioElement) {
     audio.onended = () => step(1, true)
     audio.onplay = () => setPlaying(true)
     audio.onpause = () => {
       setPlaying(false)
-      if (current.current) update({ position: audio.currentTime })
+      if (current.current && audio.src) update({ position: audio.currentTime })
     }
     audio.ontimeupdate = () => {
       setPosition(audio.currentTime)
@@ -130,8 +128,11 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       }))
     }
     audio.onerror = () => {
-      if (audio.src) setNotice('Unable to play this track. Check the file format or reconnect its source.')
+      if (audio.error && audio.src) setNotice('Unable to play this track. Check the file format or reconnect its source.')
     }
+  }
+  useEffect(() => {
+    if (player.current) bindAudio(player.current.audio)
   })
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
@@ -148,7 +149,10 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     return () => window.removeEventListener('keydown', keyboard)
   })
   function startEngine() {
-    if (!player.current) player.current = new Player()
+    if (!player.current) {
+      player.current = new Player()
+      bindAudio(player.current.audio)
+    }
     player.current.apply(p)
     return player.current
   }
@@ -162,7 +166,8 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     const ticket = ++intent.current
     try {
       const engine = startEngine()
-      await engine.context.resume()
+      // Keep play() in the click handler for browsers with strict media activation rules.
+      void engine.context.resume()
       const data = file instanceof File ? file : await file.getFile()
       if (ticket !== intent.current) return
       if (remember && track && track.id !== item.id) setHistory(prev => [...prev.slice(-99), track.id])
@@ -187,7 +192,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       if (!audio.paused) audio.pause()
       else {
         try {
-          await player.current!.context.resume()
+          void player.current!.context.resume()
           await audio.play()
         } catch { setNotice('Check the file or reconnect its source.') }
       }
@@ -245,6 +250,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     void play(tracks[next])
   }
   function addFiles(input: File[]) {
+    if (!input.length) return
     const folder = input[0]?.webkitRelativePath.split('/')[0] || undefined
     const entries = collect(input, folder)
     if (!entries.length) {

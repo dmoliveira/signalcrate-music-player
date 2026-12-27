@@ -77,7 +77,8 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
     const ids = list.tracks.filter(id => !removed.has(id))
     if (list.id === profile.list) {
       const present = new Set(ids)
-      const candidates = folder && profile.folders.includes(folder) ? added : [...found]
+      const refreshing = folder && list.tracks.some(id => all.get(id)?.folder === folder)
+      const candidates = refreshing ? added : [...found]
       ids.push(...candidates.filter(id => !present.has(id)))
     }
     return { ...list, tracks: ids }
