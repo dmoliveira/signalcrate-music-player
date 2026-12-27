@@ -30,12 +30,11 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
     const context = element.getContext('2d')!
     const data = new Uint8Array(analyzer?.frequencyBinCount ?? 1024)
     const signal = new Uint8Array(analyzer?.fftSize ?? 2048)
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
     const bars = element.closest('.deck')?.querySelectorAll<HTMLElement>('.logo-bars i')
     const player = element.closest<HTMLElement>('.player')
     const accent = getComputedStyle(element).getPropertyValue('--accent')
-    const active = () => !!analyzer && motion && !reduced.matches
+    const active = () => !!analyzer && motion
     const columns = 24
     const peaks = new Float32Array(columns)
     const levels = new Float32Array(columns)
@@ -118,12 +117,10 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       draw()
     }
     refresh()
-    reduced.addEventListener('change', refresh)
     const resize = new ResizeObserver(refresh)
     resize.observe(element)
     return () => {
       cancelAnimationFrame(frame)
-      reduced.removeEventListener('change', refresh)
       resize.disconnect()
       player?.style.removeProperty('--energy')
     }

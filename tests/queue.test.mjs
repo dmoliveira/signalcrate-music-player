@@ -101,3 +101,10 @@ test('a folder selection keeps autoplay, repeat, shuffle and refresh inside that
   assert.deepEqual(update.remaining, ['c', 'f'])
   assert.deepEqual(selectTrack(update, 'c', p.list).remaining, ['d', 'e', 'f'])
 })
+test('animation settings preserve old opt-outs and default to the system preference', () => {
+  const p = playlist()
+  assert.equal(restoreProfile({ ...p, animations: true }).animations, 'system')
+  assert.equal(restoreProfile({ ...p, animations: false }).animations, 'off')
+  assert.equal(restoreProfile({ ...p, animations: 'always' }).animations, 'always')
+  assert.equal(restoreProfile({ ...p, animations: 'off' }).animations, 'off')
+})

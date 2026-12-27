@@ -10,7 +10,7 @@ import { registerStreams } from './stream'
 import { Equalizer, Meter, Timeline, TrackTitle } from './Display'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
-import { cacheSizes, formatTime, mergeTracks, newProfile, skins, speeds, type Profile, type Track } from './model'
+import { cacheSizes, formatTime, mergeTracks, newProfile, skins, speeds, type Motion, type Profile, type Track } from './model'
 import { readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
 import { addToPlaylist, toggleFavorite, toggleShuffle } from './queue'
@@ -21,11 +21,18 @@ import './style.css'
 import './motion.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
 registerStreams()
 
 function App({ initial }: { initial: Library }) {
   const [library, setLibrary] = useState(initial)
   const [error, setError] = useState('')
+  const [reduced, setReduced] = useState(motionPreference.matches)
+  useEffect(() => {
+    const change = () => setReduced(motionPreference.matches)
+    motionPreference.addEventListener('change', change)
+    return () => motionPreference.removeEventListener('change', change)
+  }, [])
   const active = library.profiles.find(profile => profile.id === library.active)!
   useEffect(() => {
     let cancelled = false
@@ -49,8 +56,9 @@ function App({ initial }: { initial: Library }) {
     setLibrary(prev => ({ active: profile.id, profiles: [...prev.profiles, profile] }))
   }
   const cursors = usePointer(active.skin, active.themedCursor)
-  return <main style={cursors} data-skin={active.skin} data-motion={active.animations} data-cursor={active.themedCursor}>
-    <Deck key={active.id} profile={active} update={update} profiles={library.profiles}
+  const motion = active.animations === 'always' || (active.animations === 'system' && !reduced)
+  return <main style={cursors} data-skin={active.skin} data-motion={motion} data-cursor={active.themedCursor}>
+    <Deck key={active.id} profile={active} update={update} profiles={library.profiles} motion={motion}
       select={id => setLibrary(prev => ({ ...prev, active: id }))} create={create} error={error} />
   </main>
 }
@@ -62,6 +70,7 @@ type Props = {
   select: (id: string) => void
   create: (name: string) => void
   error: string
+  motion: boolean
 }
 
 const titles = {
@@ -70,7 +79,7 @@ const titles = {
   track: 'Track details', add: 'Add to playlist'
 }
 
-function Deck({ profile: p, update, profiles, select, create, error }: Props) {
+function Deck({ profile: p, update, profiles, select, create, error, motion }: Props) {
   const [modal, setModal] = useState<keyof typeof titles>()
   const [notice, setNotice] = useState('')
   const [localName, setLocalName] = useState('')
@@ -376,7 +385,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
                 style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
                 <i className="reel left" /><i className="reel right" />
               </span>
-              <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={p.animations} skin={p.skin} />
+              <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={motion} skin={p.skin} />
             </button>
           </div>
         </div>
@@ -473,7 +482,11 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
           <i className={'swatch ' + skin} />{skin}
         </button>)}
         <label className="cache-setting">Animations
-          <input type="checkbox" checked={p.animations} onChange={event => update({ animations: event.target.checked })} />
+          <select aria-label="Animations" value={p.animations} onChange={event => update({ animations: event.target.value as Motion })}>
+            <option value="system">Follow system</option>
+            <option value="always">Always on</option>
+            <option value="off">Off</option>
+          </select>
         </label>
         <label className="cache-setting">Themed cursor
           <input type="checkbox" checked={p.themedCursor} onChange={event => update({ themedCursor: event.target.checked })} />

@@ -26,7 +26,7 @@
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
 3. Drag the waveform to seek. Hover for a time preview or click the spectrum to switch to the ribbon.
-4. Choose **Compact player** to keep the cover, waveform and controls in a smaller window. Use the palette to change skins, animations and the cursor. The player follows the system reduced-motion setting.
+4. Choose **Compact player** to keep the cover, waveform and controls in a smaller window. Use the palette to change skins and the cursor. Under **Animations**, choose **Follow system**, **Always on** or **Off** for this profile. The default follows the device’s reduced-motion setting.
 
 ## 🎛️ Make a queue
 

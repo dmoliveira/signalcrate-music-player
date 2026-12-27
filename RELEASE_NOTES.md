@@ -2,7 +2,7 @@
 
 - 📁 Choose **Music sources → Open local player** to connect to a running Mac launcher. The launcher opens top-level tracks while it scans subfolders. Stop the launcher from Music sources.
 - 🎧 **Filter by folder** lets you browse a large playlist and play a single folder in order. Folder imports now use natural sorting and display readable titles.
-- 🎨 Long titles scroll during playback. The artwork responds to the audio, cassette reels follow playback speed, and the active playlist row has a moving level indicator. Motion settings apply to all three skins.
+- 🎨 Long titles scroll during playback. The artwork responds to the audio, cassette reels follow playback speed, and the active playlist row has a moving level indicator. Choose **Follow system**, **Always on** or **Off** for each profile.
 - 💻 Narrow desktop windows keep the controls, equalizer and playlist side by side. Short windows use a tighter layout.
 
 [Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.5.0/SignalCrate-Mac.zip)

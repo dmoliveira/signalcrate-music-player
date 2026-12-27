@@ -1,5 +1,6 @@
 export const skins = ['Graphite', 'Silver', 'Ultraviolet'] as const
 export type Skin = typeof skins[number]
+export type Motion = 'system' | 'always' | 'off'
 export const bands = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 export const presets = {
   Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -43,7 +44,7 @@ export type Profile = {
   position: number
   folders: string[]
   includeSubfolders: boolean
-  animations: boolean
+  animations: Motion
   themedCursor: boolean
   compact: boolean
   rate: number
@@ -59,6 +60,8 @@ export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 export const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2]
 
 export function restoreProfile(profile: Profile): Profile {
+  // Previous releases stored the animation preference as a checkbox.
+  const motion: unknown = profile.animations
   const ids = new Set(profile.tracks.map(item => item.id))
   const active = profile.lists.find(list => list.id === profile.list) || profile.lists[0]
   const current = profile.current && ids.has(profile.current) ? profile.current : undefined
@@ -71,7 +74,7 @@ export function restoreProfile(profile: Profile): Profile {
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
     clearOnChange: profile.clearOnChange !== false,
     includeSubfolders: profile.includeSubfolders !== false,
-    animations: profile.animations !== false,
+    animations: motion === false || motion === 'off' ? 'off' : motion === 'always' ? 'always' : 'system',
     themedCursor: profile.themedCursor !== false,
     compact: profile.compact === true,
     rate: speeds.includes(profile.rate) ? profile.rate : 1,
@@ -86,7 +89,7 @@ export function newProfile(name: string): Profile {
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
     cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
-    animations: true, themedCursor: true, compact: false, rate: 1,
+    animations: 'system', themedCursor: true, compact: false, rate: 1,
     favorites: [], requests: [], remaining: [], history: [],
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],

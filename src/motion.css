@@ -46,71 +46,69 @@ header .brand { display: flex; align-items: center }
 @media (max-width: 620px) {
   .logo-bars { width: 26px; height: 23px }
 }
-@media (prefers-reduced-motion: no-preference) {
-  main[data-motion="true"] .logo-bars i {
-    animation: logo-idle 2.9s ease-in-out infinite alternate;
-    animation-delay: calc(-.32s * var(--band, 0));
-  }
-  .logo-bars i:nth-child(2) { --band: 1 }
-  .logo-bars i:nth-child(3) { --band: 2 }
-  .logo-bars i:nth-child(4) { --band: 3 }
-  .logo-bars i:nth-child(5) { --band: 4 }
-  main[data-motion="true"] .on-air .logo-bars i {
-    animation: none; transform: scaleY(var(--level, 1)); transition: transform 80ms linear;
-  }
-  main[data-motion="true"] .art img { transition: transform .35s ease-out; animation: artwork-in .42s ease-out }
-  main[data-motion="true"] .on-air .art::before {
-    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-    background: linear-gradient(116deg, transparent 30%, #ffffff33 46%, #ffffff0a 52%, transparent 64%);
-    background-size: 240% 100%; animation: reflect 5s ease-in-out infinite;
-    opacity: calc(.3 + .7 * var(--energy, 0));
-  }
-  main[data-motion="true"] .on-air .art::after {
-    box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 12px var(--accent);
-    opacity: calc(.05 + .42 * var(--energy, 0));
-  }
-  main[data-motion="true"] .on-air .track-top strong span[data-overflow],
-  main[data-motion="true"] .track-top strong:hover span[data-overflow] {
-    overflow: visible; animation: show-title var(--travel-time) ease-in-out infinite alternate;
-  }
-  main[data-motion="true"] .art:hover img { transform: scale(1.035) }
-  main[data-motion="true"] .scan-status i { animation: spin .85s linear infinite }
-  main[data-motion="true"] .connected i { animation: connect .5s ease-out }
-  main[data-motion="true"] .tape.idle { animation: float 4.5s ease-in-out infinite }
-  main[data-motion="true"] .tape.paused { animation: settle .35s ease-out }
-  main[data-motion="true"] .tape.buffering { animation: buffering 1.1s ease-in-out infinite alternate }
-  main[data-motion="true"] .tape.playing .reel { animation: spin calc(1.6s / var(--speed)) linear infinite }
-  main[data-motion="true"] .tape.playing .reel.right { animation-duration: calc(2.1s / var(--speed)) }
-  main[data-motion="true"] .tape.buffering .reel { animation: spin 1.5s linear infinite reverse }
-  main[data-motion="true"] :is(button, .row, .choice, .toggle span, .credits a, .local-option) {
-    transition: background-color .16s, color .16s, box-shadow .2s, transform .14s, border-color .18s;
-  }
-  main[data-motion="true"] button:enabled:active { transform: scale(.94) }
-  main[data-motion="true"] .play svg { animation: press-in .18s ease-out }
-  main[data-motion="true"] .on-air .play {
-    animation: glow 2.2s ease-in-out infinite;
-  }
-  main[data-motion="true"] .on-air .playhead { transition: left .16s linear }
-  main[data-motion="true"] .timeline:focus-within .playhead { transition: none }
-  main[data-motion="true"] .playing-bars i { animation: level .55s ease-in-out infinite alternate }
-  main[data-motion="true"] .playing-bars i:nth-child(2) { animation-delay: -.32s; animation-duration: .68s }
-  main[data-motion="true"] .playing-bars i:nth-child(3) { animation-delay: -.48s; animation-duration: .46s }
-  main[data-motion="true"] .playing-bars i:nth-child(4) { animation-delay: -.15s; animation-duration: .63s }
-  main[data-motion="true"] .active .row { animation: cue .32s ease-out }
-  main[data-motion="true"] .heart[aria-pressed="true"] svg,
-  main[data-motion="true"] .track-top [aria-pressed="true"] svg { animation: favorite .36s ease-out }
-  main[data-motion="true"] .toggle span { transition: transform .18s ease-out }
-  main[data-motion="true"] .toggle[aria-checked="true"] { justify-content: start }
-  main[data-motion="true"] .toggle[aria-checked="true"] span { transform: translateX(18px) }
-  main[data-motion="true"] .panel, main[data-motion="true"] dialog[open],
-  main[data-motion="true"] .notice { animation: reveal .2s ease-out }
-  main[data-motion="true"] .player, main[data-motion="true"] .playlist { animation-duration: .28s }
-  main[data-motion="true"] .band output { transition: color .2s }
-  main[data-motion="true"] .band:focus-within output { color: var(--text) }
-  main[data-motion="true"] .band input::-webkit-slider-thumb { transition: box-shadow .15s }
-  main[data-motion="true"] .band input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--selected) }
-  main[data-motion="true"] .active { transition: background-color .2s, color .2s }
+main[data-motion="true"] .logo-bars i {
+  animation: logo-idle 2.9s ease-in-out infinite alternate;
+  animation-delay: calc(-.32s * var(--band, 0));
 }
+.logo-bars i:nth-child(2) { --band: 1 }
+.logo-bars i:nth-child(3) { --band: 2 }
+.logo-bars i:nth-child(4) { --band: 3 }
+.logo-bars i:nth-child(5) { --band: 4 }
+main[data-motion="true"] .on-air .logo-bars i {
+  animation: none; transform: scaleY(var(--level, 1)); transition: transform 80ms linear;
+}
+main[data-motion="true"] .art img { transition: transform .35s ease-out; animation: artwork-in .42s ease-out }
+main[data-motion="true"] .on-air .art::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(116deg, transparent 30%, #ffffff33 46%, #ffffff0a 52%, transparent 64%);
+  background-size: 240% 100%; animation: reflect 5s ease-in-out infinite;
+  opacity: calc(.3 + .7 * var(--energy, 0));
+}
+main[data-motion="true"] .on-air .art::after {
+  box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 12px var(--accent);
+  opacity: calc(.05 + .42 * var(--energy, 0));
+}
+main[data-motion="true"] .on-air .track-top strong span[data-overflow],
+main[data-motion="true"] .track-top strong:hover span[data-overflow] {
+  overflow: visible; animation: show-title var(--travel-time) ease-in-out infinite alternate;
+}
+main[data-motion="true"] .art:hover img { transform: scale(1.035) }
+main[data-motion="true"] .scan-status i { animation: spin .85s linear infinite }
+main[data-motion="true"] .connected i { animation: connect .5s ease-out }
+main[data-motion="true"] .tape.idle { animation: float 4.5s ease-in-out infinite }
+main[data-motion="true"] .tape.paused { animation: settle .35s ease-out }
+main[data-motion="true"] .tape.buffering { animation: buffering 1.1s ease-in-out infinite alternate }
+main[data-motion="true"] .tape.playing .reel { animation: spin calc(1.6s / var(--speed)) linear infinite }
+main[data-motion="true"] .tape.playing .reel.right { animation-duration: calc(2.1s / var(--speed)) }
+main[data-motion="true"] .tape.buffering .reel { animation: spin 1.5s linear infinite reverse }
+main[data-motion="true"] :is(button, .row, .choice, .toggle span, .credits a, .local-option) {
+  transition: background-color .16s, color .16s, box-shadow .2s, transform .14s, border-color .18s;
+}
+main[data-motion="true"] button:enabled:active { transform: scale(.94) }
+main[data-motion="true"] .play svg { animation: press-in .18s ease-out }
+main[data-motion="true"] .on-air .play {
+  animation: glow 2.2s ease-in-out infinite;
+}
+main[data-motion="true"] .on-air .playhead { transition: left .16s linear }
+main[data-motion="true"] .timeline:focus-within .playhead { transition: none }
+main[data-motion="true"] .playing-bars i { animation: level .55s ease-in-out infinite alternate }
+main[data-motion="true"] .playing-bars i:nth-child(2) { animation-delay: -.32s; animation-duration: .68s }
+main[data-motion="true"] .playing-bars i:nth-child(3) { animation-delay: -.48s; animation-duration: .46s }
+main[data-motion="true"] .playing-bars i:nth-child(4) { animation-delay: -.15s; animation-duration: .63s }
+main[data-motion="true"] .active .row { animation: cue .32s ease-out }
+main[data-motion="true"] .heart[aria-pressed="true"] svg,
+main[data-motion="true"] .track-top [aria-pressed="true"] svg { animation: favorite .36s ease-out }
+main[data-motion="true"] .toggle span { transition: transform .18s ease-out }
+main[data-motion="true"] .toggle[aria-checked="true"] { justify-content: start }
+main[data-motion="true"] .toggle[aria-checked="true"] span { transform: translateX(18px) }
+main[data-motion="true"] .panel, main[data-motion="true"] dialog[open],
+main[data-motion="true"] .notice { animation: reveal .2s ease-out }
+main[data-motion="true"] .player, main[data-motion="true"] .playlist { animation-duration: .28s }
+main[data-motion="true"] .band output { transition: color .2s }
+main[data-motion="true"] .band:focus-within output { color: var(--text) }
+main[data-motion="true"] .band input::-webkit-slider-thumb { transition: box-shadow .15s }
+main[data-motion="true"] .band input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--selected) }
+main[data-motion="true"] .active { transition: background-color .2s, color .2s }
 @keyframes logo-idle { from { transform: scaleY(.65) } to { transform: scaleY(1) } }
 @keyframes spin { to { transform: rotate(360deg) } }
 @keyframes connect { from { box-shadow: 0 0 0 0 var(--accent) } to { box-shadow: 0 0 0 7px transparent } }
