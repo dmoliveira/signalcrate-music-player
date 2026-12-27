@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDownLeft, ChevronDown, ChevronUp, Heart, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDownLeft, ChevronDown, ChevronUp, Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { Hints } from './Controls'
 import { Meter, Timeline, TrackTitle } from './Display'
 import { formatTime, type Profile } from './model'
@@ -51,15 +51,19 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   update: UpdateProfile; motion: boolean
 }) {
   const [wide, setWide] = useState(false)
+  const [queue, showQueue] = useState(false)
   const cursors = usePointer(p.skin, p.themedCursor)
   const { track, playing, buffering, cover, position, duration, peaks, engine, index } = playback
   const favorite = !!track && p.favorites.includes(track.id)
   const next = index.get(p.requests[0] || p.remaining[0])
+  const count = p.requests.length + p.remaining.length
+  const upcoming = queue ? [...p.requests.slice(0, 20), ...p.remaining.slice(0, Math.max(0, 20 - p.requests.length))] : []
   const ready = !!track || !!p.lists.find(item => item.id === p.list)?.tracks.length || !!next
   const play = () => { if (ready) void playback.playPause(); else dock() }
   const mute = () => update({ muted: !p.muted })
   const resize = () => {
     const height = wide ? compactHeight : expandedHeight
+    showQueue(false)
     setWide(!wide)
     win.resizeBy(0, height - win.innerHeight)
   }
@@ -78,7 +82,7 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   })
   const sizeLabel = wide ? 'Compress mini player' : 'Expand mini player'
   if (win.closed) return null
-  return createPortal(<main style={cursors} className={'popout' + (wide ? ' expanded' : '')} data-skin={p.skin}
+  return createPortal(<main style={cursors} className={'popout' + (wide ? ' expanded' : '') + (wide && queue ? ' queued' : '')} data-skin={p.skin}
     data-motion={motion} data-cursor={p.themedCursor}>
     <Hints doc={win.document} />
     <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Mini player">
@@ -97,11 +101,18 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
             <button aria-label="Dock player" data-tip="Dock player" onClick={dock}><ArrowDownLeft /></button>
           </div>
           <span className="source">{buffering ? 'Buffering…' : track?.artist || track?.source || 'Choose a track in the main player'}</span>
-          {wide && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ ribbon: !p.ribbon })}>
+          {wide && !queue && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ ribbon: !p.ribbon })}>
             <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} skin={p.skin} motion={motion} />
           </button>}
         </div>
       </div>
+      {wide && queue && <div className="quick-queue" role="group" aria-label="Upcoming tracks">
+        {upcoming.map((id, i) => <button key={id} onClick={() => {
+          void playback.play(id, 'queue')
+          showQueue(false)
+        }}><span>{String(i + 1).padStart(2, '0')}</span><strong>{index.get(id)?.title}</strong><Play /></button>)}
+        {!count && <small>End of queue</small>}
+      </div>}
       <div className="progress">
         <time>{formatTime(position)}</time>
         <Timeline peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
@@ -121,7 +132,10 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
             onChange={e => update({ volume: e.target.valueAsNumber, muted: false })} />
         </div>
       </div>
-      {wide && <div className="upcoming"><span>Up next</span><strong>{next?.title || 'End of queue'}</strong></div>}
+      {wide && <button className="upcoming" aria-label="Mini queue" aria-expanded={queue}
+        data-tip={queue ? 'Back to visualizer' : 'Show up to 20 upcoming tracks'} onClick={() => showQueue(!queue)}>
+        <ListMusic /><span>Up next · {count}</span><strong>{queue ? 'Back to visualizer' : next?.title || 'End of queue'}</strong>
+      </button>}
     </section>
   </main>, win.document.body)
 }

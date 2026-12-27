@@ -24,14 +24,25 @@ function normalize(data: Library | undefined): Library | undefined {
   }
 }
 
+// Keep a live connection so a user edit can start and commit its transaction
+// in the same task, even if a refresh follows immediately.
+let connection: IDBDatabase | undefined
+async function connect() {
+  const db = await openStore()
+  const forget = () => { if (connection === db) connection = undefined }
+  db.addEventListener('versionchange', forget)
+  db.addEventListener('close', forget)
+  connection = db
+  return db
+}
+
 export async function readLibrary(): Promise<Library> {
   try {
-    const db = await openStore()
+    const db = connection ?? await connect()
     const saved = await new Promise<Library | undefined>((resolve, reject) => {
       const request = db.transaction('profiles').objectStore('profiles').get('library')
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
-      db.close()
     })
     const library = normalize(saved)
     if (library) return library
@@ -50,13 +61,13 @@ export async function readLibrary(): Promise<Library> {
 
 export async function saveLibrary(library: Library) {
   try {
-    const db = await openStore()
+    const db = connection ?? await connect()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('profiles', 'readwrite')
       tx.objectStore('profiles').put(library, 'library')
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error)
-      db.close()
+      tx.commit?.()
     })
   } catch {
     localStorage.setItem(legacyKey, JSON.stringify(library))

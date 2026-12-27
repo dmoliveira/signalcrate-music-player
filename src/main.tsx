@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  AppWindow, ArrowDownAZ, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
+  AppWindow, ArrowDownAZ, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
   Palette, Pause, Play, RefreshCw, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import { usePointer } from './cursor'
 import { registerStreams } from './stream'
+import { exportM3U, importM3U, playlistLimit } from './m3u'
+import { ListeningRoom } from './ListeningRoom'
 import { Equalizer } from './Equalizer'
 import { Hints, Picker } from './Controls'
 import { SkinGallery } from './Skins'
@@ -25,6 +27,7 @@ import './style.css'
 import './motion.css'
 import './controls.css'
 import './skins.css'
+import './room.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -41,7 +44,7 @@ function App({ initial }: { initial: Library }) {
     return () => motionPreference.removeEventListener('change', change)
   }, [])
   const active = library.profiles.find(profile => profile.id === library.active)!
-  useEffect(() => {
+  useLayoutEffect(() => {
     // A range drag can emit dozens of updates. Persist the final value once on release.
     if (adjusting) return
     let cancelled = false
@@ -102,10 +105,13 @@ const titles = {
   profiles: 'Profiles', skins: 'Skins', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
   track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
-  delete: 'Delete playlist?', duplicate: 'Duplicate playlist'
+  delete: 'Delete playlist?', duplicate: 'Duplicate playlist', import: 'Import playlist'
 }
 
 function Deck({ profile: p, update, profiles, select, create, error, motion }: Props) {
+  const [room, setRoom] = useState(false)
+  const [imported, setImported] = useState<ReturnType<typeof importM3U>>()
+  const playlistInput = useRef<HTMLInputElement>(null)
   const [modal, setModal] = useState<keyof typeof titles>()
   const [notice, setNotice] = useState('')
   const [localName, setLocalName] = useState('')
@@ -126,6 +132,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const list = p.lists.find(item => item.id === p.list)!
 
   function unavailable(track: Track) {
+    setRoom(false)
     files.current.delete(track.id)
     setAvailable(new Set(files.current.keys()))
     setNotice('Reconnect ' + track.source + ' to play ' + track.title + '.')
@@ -157,10 +164,22 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     }
   }, [p.id])
 
+  useEffect(() => { if (!track) setRoom(false) }, [track])
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (modal || event.altKey || event.ctrlKey || event.metaKey ||
-        (event.target instanceof HTMLElement && event.target.closest('input,select,button,a'))) return
+      if (modal || room || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+        (event.target instanceof Element && event.target.closest('input, [role=combobox][aria-expanded=true]'))) return
+      if (event.key.toLowerCase() === 'v' && track && !event.repeat) {
+        setRoom(true)
+        return
+      }
+      if (event.key === '/' && p.tracks.length) {
+        event.preventDefault()
+        if (p.compact || !p.showQueue) update({ compact: false, showQueue: true })
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.search input')?.focus())
+        return
+      }
+      if (event.target instanceof Element && event.target.closest('button, a')) return
       if (event.code === 'Space') {
         event.preventDefault()
         void playback.playPause()
@@ -170,15 +189,41 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       else if (event.key.toLowerCase() === 'n') playback.step(1)
       else if (event.key.toLowerCase() === 'p') playback.step(-1)
       else if (event.key.toLowerCase() === 'f' && track) update(prev => toggleFavorite(prev, track.id))
-      else if (event.key === '/') {
-        event.preventDefault()
-        document.querySelector<HTMLInputElement>('.search input')?.focus()
-      }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
   })
 
+  function downloadPlaylist() {
+    try {
+      const data = exportM3U(list, index)
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(new Blob([data], { type: 'audio/x-mpegurl;charset=utf-8' }))
+      link.href = url
+      link.download = list.name.replace(/[^\p{L}\p{N} ._-]/gu, '_') + '.m3u8'
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+    } catch {
+      setNotice('Could not export this playlist. Check that the filenames have no line breaks.')
+    }
+    setModal(undefined)
+  }
+  async function readPlaylist(file: File) {
+    try {
+      if (!/\.m3u8?$/i.test(file.name) || file.size > playlistLimit) {
+        setNotice('Choose an M3U or M3U8 playlist up to 4 MiB.')
+        setModal(undefined)
+        return
+      }
+      const result = importM3U(await file.text(), p.tracks)
+      if (!result.name) result.name = file.name.replace(/\.m3u8?$/i, '').trim().slice(0, 40) || 'Imported playlist'
+      setImported(result)
+      setModal('import')
+    } catch {
+      setNotice('Could not read the playlist. Check that the file is available.')
+      setModal(undefined)
+    }
+  }
   function addFiles(input: File[], autoplay = true) {
     if (!input.length) return
     const folder = input[0].webkitRelativePath?.split('/')[0] || undefined
@@ -275,7 +320,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     const entries = Array.from(data.items, item => item.webkitGetAsEntry?.())
     const dirs = entries.filter((item): item is FileSystemDirectoryEntry => !!item?.isDirectory)
     if (!dirs.length) {
-      if (input.length) addFiles(input)
+      if (input.length === 1 && /\.m3u8?$/i.test(input[0].name)) void readPlaylist(input[0])
+      else if (input.length) addFiles(input)
       return
     }
     setBusy(true)
@@ -339,8 +385,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       update({ lists: p.lists.map(item => item.id === p.list ? { ...item, name } : item) })
     } else {
       const id = crypto.randomUUID()
-      const tracks = modal === 'add' ? pending : modal === 'duplicate' ? [...list.tracks] : []
-      update({ list: id, lists: [...p.lists, { id, name, tracks }], showQueue: true })
+      const tracks = modal === 'add' ? pending : modal === 'duplicate' ? [...list.tracks] :
+        modal === 'import' && imported ? imported.ids.filter(key => index.has(key)) : []
+      update({ list: id, lists: [...p.lists, { id, name, tracks }], showQueue: true, compact: false })
     }
     setModal(undefined)
   }
@@ -385,6 +432,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     }}>
     <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
     <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
+    <input hidden type="file" accept=".m3u,.m3u8" ref={playlistInput} onChange={event => {
+      const file = event.target.files?.[0]
+      event.target.value = ''
+      if (file) void readPlaylist(file)
+    }} />
+    {room && track && <ListeningRoom profile={p} update={update} playback={playback} motion={motion} close={() => setRoom(false)} />}
     {popup && <MiniPlayer win={popup} dock={dock} playback={playback} profile={p} update={update} motion={motion} />}
     <header className={playing ? 'on-air' : ''}>
       <h1 className="brand">
@@ -427,7 +480,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
                 style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
                 <i className="reel left" /><i className="reel right" />
               </span>
-              <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={motion} skin={p.skin} />
+              <Meter analyzer={playing && !room ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={motion} skin={p.skin} />
             </button>
           </div>
         </div>
@@ -462,6 +515,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           <button className="speed" data-tip="Playback speed and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
             {timer ? <><Clock />{formatTime(timer)}</> : p.rate + '×'}
           </button>
+          <button aria-label="Listening room" data-tip="Listening room · V" className="room-launch"
+            disabled={!track} onClick={() => setRoom(true)}><Disc3 /></button>
           {settings('Equalizer', <SlidersHorizontal />, p.showEq && !p.compact,
             () => update({ showEq: p.compact || !p.showEq, compact: false }))}
           {settings('Playlist', <ListMusic />, p.showQueue && !p.compact,
@@ -509,6 +564,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <h3>{list.name}</h3>
         <button className="choice" onClick={() => setModal('rename')}><Pencil />Rename playlist</button>
         <button className="choice" onClick={() => setModal('duplicate')}><Copy />Duplicate playlist</button>
+        <div className="timer-options file-options">
+          <button className="outline" onClick={() => playlistInput.current?.click()}><Upload />Import M3U</button>
+          <button className="outline" disabled={!list.tracks.length} onClick={downloadPlaylist}><Download />Export M3U8</button>
+        </div>
         <h3>Sort playlist</h3>
         <div className="timer-options">
           {(['title', 'artist', 'path'] as const).map(field => <button className="outline" key={field}
@@ -520,6 +579,20 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           <Trash2 />Delete playlist
         </button>
         {p.lists.length <= 1 && <p>Keep at least one playlist in this profile.</p>}
+      </>}
+      {modal === 'import' && imported && <>
+        <h3>{imported.ids.length} {imported.ids.length === 1 ? 'track' : 'tracks'} matched</h3>
+        <p>{imported.ids.length ? 'Create a new playlist in the original order.' : 'Add the music folder to your library first, then import the playlist again.'}</p>
+        <dl>
+          <dt>Missing or unsupported</dt><dd>{imported.missing}</dd>
+          <dt>Ambiguous filenames</dt><dd>{imported.ambiguous}</dd>
+          <dt>Duplicates skipped</dt><dd>{imported.duplicates}</dd>
+        </dl>
+        <p>Only existing library tracks are used. External links are skipped.</p>
+        {!!imported.ids.length && <form noValidate onSubmit={addName}>
+          <input name="name" aria-label="Playlist name" autoFocus maxLength={40} defaultValue={imported.name} />
+          <button className="accent">Import</button>
+        </form>}
       </>}
       {modal === 'delete' && <>
         <p>Remove “{list.name}” from this profile? All {list.tracks.length} tracks will stay in your library and on disk.</p>
@@ -642,6 +715,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {modal === 'help' && <>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
+        <p>Open Listening room with the record button or V. Switch between vinyl, spectrum and ribbon. Press Escape to return.</p>
+        <p>Drop an M3U or M3U8 file to match tracks already in the library. The playlist menu also lets you export an M3U8 file.</p>
+        <p>Start a search match to play through those results. Clear the search to keep browsing. Choose Up next → Exit search mix to return to the full source.</p>
         <p>Pop out player opens a small window with the same stream. Keep this tab open. Use the chevron to show the spectrum and next track.</p>
         <p>Search handles typos and missing accents. Press Enter to play the best match. Select tracks lets you add a whole search or a Shift-click range to a playlist. Library shows all imported tracks.</p>
         <p>Choose Rock, Calm or another Sound filter and adjust strength while you listen. The floppy disk saves the ten EQ bands and preamp separately. Choose Off to bypass the filter.</p>

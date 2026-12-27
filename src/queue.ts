@@ -12,6 +12,7 @@ export function shuffled(ids: string[], random = Math.random) {
 }
 
 export function sourceOrder(profile: Profile, list = profile.playingList || profile.list) {
+  if (profile.playingMatches && list === profile.playingList) return profile.playingMatches
   if (list === 'favorites') return profile.favorites
   const ids = list === 'library' ? profile.tracks.map(item => item.id) : profile.lists.find(item => item.id === list)?.tracks || []
   if (!profile.playingFolder || list !== profile.playingList) return ids
@@ -25,8 +26,8 @@ function remember(profile: Profile, id: string) {
     : profile.history
 }
 
-export function selectTrack(profile: Profile, id: string, list: string, folder?: string): Profile {
-  const selected = { ...profile, playingList: list, playingFolder: folder }
+export function selectTrack(profile: Profile, id: string, list: string, folder?: string, matches?: string[]): Profile {
+  const selected = { ...profile, playingList: list, playingFolder: folder, playingMatches: matches }
   const order = sourceOrder(selected)
   const requests = profile.requests.filter(track => track !== id)
   const manual = new Set(requests)
@@ -39,12 +40,13 @@ export function selectTrack(profile: Profile, id: string, list: string, folder?:
   }
 }
 
-export function enqueue(profile: Profile, id: string, next: boolean): Profile {
-  const other = profile.requests.filter(track => track !== id)
+export function enqueue(profile: Profile, ids: string | string[], next: boolean): Profile {
+  const incoming = new Set(typeof ids === 'string' ? [ids] : ids)
+  const requests = profile.requests.filter(id => !incoming.has(id))
+  const remaining = profile.remaining.filter(id => !incoming.has(id))
   return {
-    ...profile, requests: next ? [id, ...other] : other,
-    remaining: next ? profile.remaining.filter(track => track !== id)
-      : [...profile.remaining.filter(track => track !== id), id]
+    ...profile, requests: next ? [...incoming, ...requests] : requests,
+    remaining: next ? remaining : [...remaining, ...incoming]
   }
 }
 
@@ -99,7 +101,7 @@ export function previousTrack(profile: Profile): Profile | undefined {
     const order = sourceOrder(profile)
     const i = order.indexOf(profile.current || '')
     const previous = order[i - 1] || (profile.repeat === 'All' ? order.at(-1) : undefined)
-    return previous ? selectTrack(profile, previous, profile.playingList || profile.list, profile.playingFolder) : undefined
+    return previous ? selectTrack(profile, previous, profile.playingList || profile.list, profile.playingFolder, profile.playingMatches) : undefined
   }
   const requests = profile.requests.filter(id => id !== last && id !== profile.current)
   if (profile.current && profile.current !== last) requests.unshift(profile.current)
@@ -124,6 +126,9 @@ export function updateList(profile: Profile, ids: string[]): Profile {
   const before = new Set(sourceOrder(profile))
   const permitted = new Set(ids)
   const remaining = profile.remaining.filter(id => !before.has(id) || permitted.has(id))
+  if (profile.playingMatches) {
+    return { ...profile, lists, remaining, playingMatches: profile.playingMatches.filter(id => permitted.has(id)) }
+  }
   if (profile.shuffle || !profile.current) return { ...profile, lists, remaining }
   const queued = new Set(remaining)
   const extra = remaining.filter(id => !permitted.has(id))
@@ -138,7 +143,7 @@ export function addToPlaylist(profile: Profile, list: string, ids: string | stri
   const added = [...incoming].filter(id => !present.has(id))
   if (!added.length) return profile
   const lists = profile.lists.map(item => item.id === list ? { ...item, tracks: [...item.tracks, ...added] } : item)
-  if (!profile.current || profile.playingList !== list) return { ...profile, lists }
+  if (!profile.current || profile.playingList !== list || profile.playingMatches) return { ...profile, lists }
   const excluded = new Set([profile.current, ...profile.requests, ...profile.remaining])
   const scope = profile.playingFolder ? new Set(sourceOrder({ ...profile, lists })) : undefined
   const upcoming = added.filter(id => !excluded.has(id) && (!scope || scope.has(id)))
@@ -151,7 +156,7 @@ export function deletePlaylist(profile: Profile): Profile {
   const folderLists = profile.folderLists.filter(item => item.list !== profile.list)
   // A deletion never interrupts the current song or discards explicit play-next requests.
   const change = profile.playingList === profile.list
-    ? { playingList: lists[0].id, playingFolder: undefined, remaining: [] } : {}
+    ? { playingList: lists[0].id, playingFolder: undefined, playingMatches: undefined, remaining: [] } : {}
   return { ...profile, lists, list: lists[0].id, folderLists, ...change }
 }
 
@@ -159,7 +164,8 @@ export function toggleFavorite(profile: Profile, id: string): Profile {
   const favorites = profile.favorites.includes(id)
     ? profile.favorites.filter(track => track !== id) : [...profile.favorites, id]
   if (profile.playingList === 'favorites' && !favorites.includes(id)) {
-    return { ...profile, favorites, remaining: profile.remaining.filter(track => track !== id) }
+    return { ...profile, favorites, remaining: profile.remaining.filter(track => track !== id),
+      playingMatches: profile.playingMatches?.filter(track => track !== id) }
   }
   return { ...profile, favorites }
 }

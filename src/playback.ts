@@ -185,8 +185,8 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       setPeaks([])
       setCover(undefined)
       notify('')
-      const { current, history, remaining, requests, playingList, playingFolder } = plan
-      update({ current, history, remaining, requests, playingList, playingFolder, position: at })
+      const { current, history, remaining, requests, playingList, playingFolder, playingMatches } = plan
+      update({ current, history, remaining, requests, playingList, playingFolder, playingMatches, position: at })
       savePosition(profile.id, item.id, at)
       await player.load(data, item.id, at)
       if (ticket !== intent.current) return
@@ -215,9 +215,14 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     }
   }
 
-  function play(id: string, list: string, folder?: string) {
-    if (id === profile.current && list === profile.playingList && list !== 'queue' && folder === profile.playingFolder) return playPause()
-    return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list, folder))
+  function play(id: string, list: string, folder?: string, matches?: string[]) {
+    const scope = profile.playingMatches
+    const sameResults = matches === scope || (matches && scope && matches.length === scope.length &&
+      matches.every((key, i) => key === scope[i]))
+    if (id === profile.current && list === profile.playingList && list !== 'queue' && folder === profile.playingFolder && sameResults) {
+      return playPause()
+    }
+    return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list, folder, matches))
   }
 
   function playImported(imported: Profile, first: Track) {

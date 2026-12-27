@@ -1,3 +1,13 @@
+# SignalCrate v0.7.0
+
+- 💿 **Listening room** opens with the record button or **V**. Watch the stylus move across the grooves and the outer ring react to the music, or choose **Spectrum** or **Ribbon**. Press Escape to return.
+- 🔎 **Play**, **Play next** and **Save** act on your search results. Playback keeps the matching order when you clear the field. Use **Up next → Exit search mix** to return to the source.
+- 🎧 **Mini queue** lets you jump to one of the next 20 songs from the expanded pop-out. Both windows continue to share one stream and cache.
+- 📁 **Import M3U** and **Export M3U8** are in the playlist menu. Preview matches, missing files, duplicates and ambiguous names before creating a new playlist. Audio stays in place.
+- 🗂️ Send multiple selected tracks to the front of the queue together, in selection order.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.7.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.6.0
 
 - 🪟 **Pop out player** opens a compact remote for the current stream. Expand it for the spectrum and the next track. Dock it or close the window to keep listening in the main tab.

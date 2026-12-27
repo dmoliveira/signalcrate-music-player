@@ -118,8 +118,12 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
     function refresh() {
       if (win.closed || !element.ownerDocument.defaultView) return
       const style = win.getComputedStyle(element)
-      accent = style.getPropertyValue('--accent')
-      highlight = style.getPropertyValue('--highlight')
+      // In a new pop-out the stylesheet may still be loading. Until the CSS sizes
+      // the canvas, changing its bitmap would change its layout on every resize.
+      // ResizeObserver refreshes the meter as soon as the skin is applied.
+      accent = style.getPropertyValue('--accent').trim()
+      if (!accent) return
+      highlight = style.getPropertyValue('--highlight').trim() || accent
       win.cancelAnimationFrame(frame)
       data.fill(0)
       levels.fill(0)
@@ -155,7 +159,8 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
       // A detached window can lose its browsing context before React runs cleanup.
       if (!element.isConnected || !element.ownerDocument.defaultView) return
       const style = win.getComputedStyle(element)
-      const accent = style.getPropertyValue('--accent')
+      const accent = style.getPropertyValue('--accent').trim()
+      if (!accent) return
       const quiet = style.getPropertyValue('--quiet')
       const { clientWidth: width, clientHeight: height } = element
       const scale = win.devicePixelRatio

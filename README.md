@@ -26,11 +26,21 @@
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
 3. Drag the waveform to seek. Hover for a time preview or click the spectrum to switch to the ribbon.
-4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
+4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
 5. Choose **Skins** to preview Graphite, Silver, Ultraviolet, Amber, Lagoon and Arcade. Set the visualizer, themed pointer and animations separately. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile.
 
 <p align="center">
   <img src="docs/mini-player.png" alt="Compact mini player in the Arcade skin" width="418">
+</p>
+
+## 💿 Listening room
+
+Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum** and **Ribbon** give the album art more space. Each profile remembers its chosen view.
+
+Drag the waveform to seek, adjust the volume, save a favorite or click **Up next** to skip ahead. Press **Escape** or **V** to return to the playlist. Motion settings also apply here.
+
+<p align="center">
+  <img src="docs/room.jpg" alt="Vinyl view with audio-reactive ring, cover art and playback controls" width="1080">
 </p>
 
 ## 🎚️ Shape the sound
@@ -43,8 +53,15 @@
 ## 🗂️ Organize music
 
 - **Library** contains every imported track, including ones removed from a playlist. Search by title, artist, album and file path in any word order. Search tolerates missing accents and small spelling errors. Details from tags appear as you listen. Press Enter for the best match or Escape to clear.
-- Click **Select tracks** beside search. Click tracks, Shift-click a range, or use **Select all** to select the filtered results. Choose **Add** and pick a playlist or **Create and add**. Existing tracks are skipped.
+- Start a match to play through the remaining results. **Play** starts at the top. **Play next** puts all matches ahead of the existing queue. **Save** adds them to a playlist. You can clear the search while the mix continues. To resume the original source, choose **Up next → Exit search mix**. Manually queued songs retain priority.
+- Click **Select tracks** beside search. Click tracks, Shift-click a range, or use **Select all** to select the filtered results. Use **Play selected next** to queue them together in selection order. Choose **Add** and pick a playlist or **Create and add**. Existing tracks are skipped.
 - Use the **…** next to the playlist name to rename, duplicate, sort or delete a list. Removing a playlist keeps the files and library entries. Refreshes send new tracks to the playlist where the folder was first added. If you delete that list, new files still appear in Library.
+
+### Move playlists between devices
+
+1. Open **… → Export M3U8** beside the playlist name. The UTF-8 text file contains track labels and relative paths under the music folders. It contains no audio or launcher session addresses. Review the names before sharing it.
+2. On the other device or profile, connect the same folders. Drop the playlist onto SignalCrate or choose **… → Import M3U**. The importer reads one UTF-8 M3U or M3U8 file up to 4 MiB.
+3. Check the match counts, name the list and choose **Import**. SignalCrate uses matching paths and unique filenames from the current library, keeps the first occurrence of each track and skips ambiguous entries. File and SMB addresses are matched locally. It never connects to a server named in the playlist.
 
 ## 🎛️ Make a queue
 
