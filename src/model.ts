@@ -23,6 +23,8 @@ export type Profile = {
   skin: Skin
   volume: number
   muted: boolean
+  cacheMiB: number
+  clearOnChange: boolean
   repeat: 'Off' | 'All' | 'One'
   shuffle: boolean
   eq: boolean
@@ -39,10 +41,20 @@ export type Profile = {
   position: number
   folders: string[]
 }
+export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
+
+export function restoreProfile(profile: Profile): Profile {
+  return {
+    ...profile,
+    cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
+    clearOnChange: profile.clearOnChange !== false
+  }
+}
 export function newProfile(name: string): Profile {
   const list = crypto.randomUUID()
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
+    cacheMiB: 8, clearOnChange: true,
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []

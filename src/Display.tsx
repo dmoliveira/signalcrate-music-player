@@ -73,7 +73,7 @@ export function Timeline({ peaks, position, duration, seek }: {
   return <div className="timeline">
     <div className="wave" aria-hidden="true">
       {peaks.map((peak, i) => <i key={i} style={{
-        height: Math.max(4, peak * 100) + '%',
+        height: Math.max(5, Math.sqrt(peak) * 100) + '%',
         background: i / peaks.length * 100 < progress ? 'var(--accent)' : 'var(--quiet)'
       }} />)}
     </div>
@@ -106,6 +106,24 @@ export function Equalizer({ profile, update }: { profile: Profile; update: (chan
         onClick={() => expand(!expanded)}><SlidersVertical /></button>
     </div>
     <div className={'sliders' + (profile.eq ? '' : ' bypass')}>
+      <canvas className="curve" aria-hidden="true" ref={element => {
+        if (!element) return
+        const ctx = element.getContext('2d')!
+        const width = element.clientWidth
+        const height = element.clientHeight
+        element.width = Math.round(width * devicePixelRatio)
+        element.height = Math.round(height * devicePixelRatio)
+        ctx.scale(devicePixelRatio, devicePixelRatio)
+        ctx.strokeStyle = getComputedStyle(element).getPropertyValue('--accent')
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        profile.gains.forEach((gain, i) => {
+          const x = (i + 1.5) * width / 11
+          const y = height / 2 - gain * (height - 9) / 24
+          ctx.lineTo(x, y)
+        })
+        ctx.stroke()
+      }} />
       {values.map((value, i) => {
         const frequency = bands[i - 1]
         const label = !i ? 'Preamp' : frequency >= 1000 ? frequency / 1000 + 'k' : String(frequency)

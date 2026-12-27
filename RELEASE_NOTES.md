@@ -1,3 +1,14 @@
+# SignalCrate v0.2.0
+
+- 📡 Play files from mounted network folders using read-only access where supported. The player reads requested ranges in 128 KiB chunks and uses a direct file URL when the streaming worker is unavailable.
+- 🗃️ Choose a memory limit between 1 and 64 MiB, or turn the cache off. The default is 8 MiB per tab, with automatic clearing when the track changes. Use **Clear cache** in the playback cache panel to release retained audio chunks.
+- 🎚️ The waveform builds from playback. It no longer requires a separate full-file read and decode.
+- 🎨 The player now has a SignalCrate banner, four cassette states and a live EQ curve.
+
+The size limit applies to SignalCrate's temporary audio cache. Browser playback buffers and operating-system caches are independent. Browsers without a read-only folder picker may still label folder selection “Upload.” Music is played locally.
+
+[Open SignalCrate](https://dmoliveira.github.io/signalcrate-music-player/) · [Source](https://github.com/dmoliveira/signalcrate-music-player)
+
 # SignalCrate v0.1.0
 
 The first browser release plays local files and music from folders mounted on your computer, including shared folders on a home network.

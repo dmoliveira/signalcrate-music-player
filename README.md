@@ -25,16 +25,22 @@
 ## 📁 Play from a PC or NAS
 
 1. On macOS, open Finder and choose **Go → Connect to Server**. Enter an address like `smb://home-nas/Music`. On Windows, open the share in File Explorer or map a network drive.
-2. In SignalCrate, choose **Music sources → Add folder** and select the mounted folder. Repeat for other folders to build a mixed playlist.
+2. In SignalCrate, choose **Music sources → Open read-only folder** and select the mounted folder. Repeat for other folders to build a mixed playlist.
 3. Click a track to play it. Leave the source computer connected. Use **Music sources** to refresh or reconnect the folder.
 
-The browser reads the mounted files directly. Some browsers can retain read-only folder access. Others ask you to select the folder again. For individually selected files, use **Choose files again** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
+Desktop Chrome and Edge support a read-only folder picker. Other browsers may use a folder picker labeled “Upload.” That label describes how the browser grants access to the files. SignalCrate does not send those files to a server. To avoid the prompt, choose individual files or use the read-only picker. For individually selected files, use **Choose files again** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
+
+## 🗃️ Playback cache
+
+Click the memory counter at the bottom of the player. The default limit is 8 MiB per tab and the cache clears on each track change. Choose Off, 1, 2, 4, 8, 16, 32 or 64 MiB. Turn off automatic clearing to reuse recently read chunks across tracks. **Clear cache** releases the retained chunks without deleting playlists or audio files.
+
+A service worker serves byte-range requests from the selected file in 128 KiB chunks. Audio chunks stay in memory and are never written to persistent browser storage by the app. If the worker is unavailable, the player uses a direct file URL. The browser and operating system can still buffer data independently. An SMB share must be mounted by the operating system.
 
 ## 🔊 What gets saved
 
 Settings and playlist metadata are stored in browser storage. Supported browsers can also keep folder handles in IndexedDB. Your audio files stay at their original locations. Clearing site data removes local profiles and saved permissions. Profiles are for convenience on a shared device and do not provide account isolation.
 
-The browser decides which codecs it can play. For MP3, WAV, AAC, FLAC, Ogg and other formats, support varies by operating system. The player generates a waveform for decodable tracks up to 24 MiB and uses a simple seek bar for larger files.
+The browser decides which codecs it can play. For MP3, WAV, AAC, FLAC, Ogg and other formats, support varies by operating system. The waveform builds as you listen from the audio already being played. The seek bar works before the full waveform has been drawn.
 
 ## 🛠️ Development
 

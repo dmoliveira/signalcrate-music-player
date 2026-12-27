@@ -7,7 +7,7 @@ export type Folder = FileSystemDirectoryHandle & {
 }
 
 export const folderPicker = (window as Window & {
-  showDirectoryPicker?: () => Promise<Folder>
+  showDirectoryPicker?: (options: { mode: 'read' }) => Promise<Folder>
 }).showDirectoryPicker?.bind(window)
 
 const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i

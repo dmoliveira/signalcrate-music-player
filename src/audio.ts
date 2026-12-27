@@ -1,4 +1,5 @@
 import { bands, type Profile } from './model'
+import { StreamSession } from './stream'
 
 export class Player {
   readonly audio = new Audio()
@@ -12,9 +13,16 @@ export class Player {
     return filter
   })
   private gain = this.context.createGain()
-  private url?: string
-  private generation = 0
-  constructor() {
+  readonly stream: StreamSession
+  private limit = 0
+  private clearOnChange = true
+  private file?: File
+  private id = ''
+  private peaks = new Float32Array(320)
+  private signal = new Float32Array(2048)
+  constructor(report: (bytes: number, cached: boolean) => void) {
+    this.stream = new StreamSession(report)
+    this.audio.preload = 'metadata'
     this.analyzer.fftSize = 2048
     const source = this.context.createMediaElementSource(this.audio)
     let node: AudioNode = source
@@ -22,48 +30,54 @@ export class Player {
     node.connect(this.gain).connect(this.analyzer).connect(this.context.destination)
   }
   apply(profile: Profile) {
+    const limit = profile.cacheMiB * 1024 * 1024
+    if (this.limit !== limit) this.stream.resize(limit)
+    this.limit = limit
+    this.clearOnChange = profile.clearOnChange
     this.filters.forEach((filter, i) => {
       filter.gain.value = profile.eq ? profile.gains[i] : 0
     })
     const db = profile.eq ? profile.preamp : 0
     this.gain.gain.value = profile.muted ? 0 : profile.volume * 10 ** (db / 20)
   }
-  stop() {
-    this.generation++
+  stop(clear = true) {
     this.audio.pause()
     this.audio.removeAttribute('src')
     this.audio.load()
-    if (this.url) URL.revokeObjectURL(this.url)
-    this.url = undefined
+    this.stream.close(clear)
+    this.file = undefined
+    this.peaks.fill(0)
   }
-  async load(file: File, position: number, peaks: (values: number[]) => void) {
-    this.stop()
-    const ticket = this.generation
-    this.url = URL.createObjectURL(file)
-    this.audio.src = this.url
+  load(file: File, id: string, position: number) {
+    this.stop(this.clearOnChange)
+    this.file = file
+    this.id = id
+    this.audio.src = this.stream.open(file, id, this.limit, this.clearOnChange)
     if (position > 0) this.audio.currentTime = position
-    await this.audio.play()
-    if (file.size > 24 * 1024 * 1024) return
-    // The media element streams playback. Analysis is optional and bounded.
-    try {
-      const buffer = await this.context.decodeAudioData(await file.arrayBuffer())
-      if (ticket !== this.generation) return
-      const data = buffer.getChannelData(0)
-      const values = Array.from({ length: 320 }, (_, i) => {
-        let peak = 0
-        const start = Math.floor(i * data.length / 320)
-        const end = Math.floor((i + 1) * data.length / 320)
-        for (let j = start; j < end; j += 8) peak = Math.max(peak, Math.abs(data[j]))
-        return peak
-      })
-      const max = Math.max(0.01, ...values)
-      peaks(values.map(value => value / max))
-    } catch {
-      // Some browser codecs work with audio elements but cannot be decoded for a preview.
+    return this.audio.play()
+  }
+  async retryDirect(position: number) {
+    if (!this.file || !this.stream.streaming) return false
+    const file = this.file
+    this.stream.useDirect()
+    await this.load(file, this.id, position)
+    return true
+  }
+  // Sample only the audio that is already being played. No second file read.
+  sample() {
+    const { currentTime, duration, paused } = this.audio
+    if (!paused && duration > 0 && Number.isFinite(duration)) {
+      this.analyzer.getFloatTimeDomainData(this.signal)
+      let peak = 0
+      for (const value of this.signal) peak = Math.max(peak, Math.abs(value))
+      const i = Math.min(this.peaks.length - 1, Math.floor(currentTime / duration * this.peaks.length))
+      this.peaks[i] = Math.max(peak, this.peaks[i])
     }
+    return Array.from(this.peaks)
   }
   dispose() {
     this.stop()
+    this.stream.dispose()
     void this.context.close()
   }
 }
