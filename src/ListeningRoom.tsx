@@ -1,14 +1,16 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import {
-  AudioLines, ChartNoAxesColumn, Disc3, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
+  AudioLines, ChartNoAxesColumn, Disc3, Gem, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
   SkipForward, Volume2, VolumeX, X
 } from 'lucide-react'
 import { formatTime, type Profile } from './model'
 import { toggleFavorite, toggleShuffle } from './queue'
 import type { UpdateProfile, usePlayback } from './playback'
+import { watchSize } from './resize'
+import { Backdrop } from './Materials'
 import { Meter, Timeline } from './Display'
 
-const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines }
+const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem }
 
 // The ring samples the existing analyser. Only the open room has a running animation loop.
 function Halo({ analyzer, skin }: { analyzer?: AnalyserNode; skin: Profile['skin'] }) {
@@ -58,13 +60,12 @@ function Halo({ analyzer, skin }: { analyzer?: AnalyserNode; skin: Profile['skin
       ctx.stroke()
       if (analyzer) frame = requestAnimationFrame(draw)
     }
-    const resize = new ResizeObserver(() => {
+    const stop = watchSize(canvas, () => {
       cancelAnimationFrame(frame)
       canvas.width = canvas.height = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))
       draw(performance.now())
     })
-    resize.observe(canvas)
-    return () => { resize.disconnect(); cancelAnimationFrame(frame) }
+    return () => { stop(); cancelAnimationFrame(frame) }
   }, [analyzer, skin])
   return <canvas ref={ref} aria-hidden="true" />
 }
@@ -119,6 +120,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
       else if (e.key === 'ArrowRight') playback.seek(position + 5)
       else if (e.key === 'ArrowLeft') playback.seek(position - 5)
     }}>
+    {p.finish === 'Glass' && <Backdrop />}
     <img className="room-light" alt="" src={art} />
     <div className="room-layout">
       <div className="room-header">
@@ -142,7 +144,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
             <Needle progress={duration ? Math.min(1, position / duration) : 0} playing={playing} />
           </> : <div className="room-scope player">
             <img alt="" src={art} />
-            <Meter analyzer={analyzer} skin={p.skin} ribbon={p.roomMode === 'Ribbon'} motion={motion} />
+            <Meter analyzer={analyzer} skin={p.skin} visual={p.roomMode} motion={motion} />
           </div>}
         </div>
         <div className="room-info">
@@ -180,7 +182,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
         </div>
       </div>
       <div className="room-footer">
-        <span>{p.eq ? p.preset : 'EQ off'}{p.tone !== 'Off' && ' · ' + p.tone + ' ' + p.amount + '%'}</span>
+        <span>{p.eq ? p.preset : 'EQ off'}{p.tone !== 'Off' && ' · ' + p.tone + ' ' + p.amount + '%'}{p.ambience && ' · ' + p.space}</span>
         <button disabled={!next} onClick={() => playback.step(1)}>
           <span>Up next</span><strong>{next?.title || 'End of queue'}</strong><SkipForward />
         </button>

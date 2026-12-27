@@ -1,7 +1,13 @@
+import { spaces, type Space } from './acoustics.ts'
 import { colors, type Tone } from './sound.ts'
 
 export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'Arcade'] as const
 export type Skin = typeof skins[number]
+export const finishes = ['Classic', 'Glass', 'Titanium', 'Walnut', 'Ceramic'] as const
+export type Finish = typeof finishes[number]
+export const visuals = ['Spectrum', 'Ribbon', 'Prism'] as const
+export type Visual = typeof visuals[number]
+export const nextVisual = (current: Visual) => visuals[(visuals.indexOf(current) + 1) % visuals.length]
 export type Motion = 'system' | 'always' | 'off'
 export const bands = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 export const presets = {
@@ -29,6 +35,11 @@ export type Profile = {
   id: string
   name: string
   skin: Skin
+  finish: Finish
+  taps: boolean
+  ambience: boolean
+  space: Space
+  mix: number
   volume: number
   muted: boolean
   cacheMiB: number
@@ -45,8 +56,8 @@ export type Profile = {
   folderLists: { folder: string; list: string }[]
   showEq: boolean
   showQueue: boolean
-  ribbon: boolean
-  roomMode: 'Vinyl' | 'Spectrum' | 'Ribbon'
+  visual: Visual
+  roomMode: 'Vinyl' | Visual
   tracks: Track[]
   lists: Playlist[]
   list: string
@@ -73,6 +84,7 @@ export const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2]
 export function restoreProfile(profile: Profile): Profile {
   // Previous releases stored the animation preference as a checkbox.
   const motion: unknown = profile.animations
+  const legacyRibbon = 'ribbon' in profile && profile.ribbon === true
   const ids = new Set(profile.tracks.map(item => item.id))
   const active = profile.lists.find(list => list.id === profile.list) || profile.lists[0]
   const current = profile.current && ids.has(profile.current) ? profile.current : undefined
@@ -89,7 +101,13 @@ export function restoreProfile(profile: Profile): Profile {
   return {
     ...profile,
     folderLists,
-    roomMode: profile.roomMode === 'Spectrum' || profile.roomMode === 'Ribbon' ? profile.roomMode : 'Vinyl',
+    visual: visuals.includes(profile.visual) ? profile.visual : legacyRibbon ? 'Ribbon' : 'Spectrum',
+    roomMode: profile.roomMode !== 'Vinyl' && visuals.includes(profile.roomMode) ? profile.roomMode : 'Vinyl',
+    finish: finishes.includes(profile.finish) ? profile.finish : 'Classic',
+    taps: profile.taps === true,
+    ambience: profile.ambience === true && Object.hasOwn(spaces, profile.space),
+    space: Object.hasOwn(spaces, profile.space) ? profile.space : 'Studio',
+    mix: Number.isFinite(profile.mix) ? Math.max(0, Math.min(100, profile.mix)) : 35,
     playingMatches: Array.isArray(profile.playingMatches) ? [...new Set(keep(profile.playingMatches))] : undefined,
     skin: skins.includes(profile.skin) ? profile.skin : 'Graphite',
     savedEQ: Array.isArray(profile.savedEQ) ? profile.savedEQ : [],
@@ -112,12 +130,13 @@ export function newProfile(name: string): Profile {
   const list = crypto.randomUUID()
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
+    finish: 'Glass', taps: false, ambience: false, space: 'Studio', mix: 35,
     cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
     animations: 'system', themedCursor: true, compact: false, rate: 1,
     favorites: [], requests: [], remaining: [], history: [],
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     savedEQ: [], tone: 'Off', amount: 75, folderLists: [],
-    preamp: 0, showEq: true, showQueue: true, ribbon: false, roomMode: 'Vinyl', tracks: [],
+    preamp: 0, showEq: true, showQueue: true, visual: 'Prism', roomMode: 'Vinyl', tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []
   }
 }

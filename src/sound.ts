@@ -5,6 +5,9 @@ export const colors = {
   Calm: { gains: [1, 1.5, -2, -5], drive: 0, trim: 1.5, hint: 'Warm mids and softer highs' },
   Acoustic: { gains: [-1, -.5, 1.5, 2.5], drive: 0, trim: 3, hint: 'Clear strings and open highs' },
   Club: { gains: [5, -2, .5, 2], drive: .12, trim: 5.5, hint: 'Deep bass and bright percussion' },
+  Vocal: { gains: [-3, -1.5, 3, 1], drive: 0, trim: 3.5, hint: 'Bring the singer forward' },
+  'Lo-fi': { gains: [-3, 3, -1.5, -6], drive: .36, trim: 4, hint: 'Soft edges and a grainy midrange' },
+  Air: { gains: [-.5, -2, 1, 4.5], drive: 0, trim: 5, hint: 'Open cymbals and delicate upper detail' },
   Tape: { gains: [1, 2, -1, -4], drive: .46, trim: 3, hint: 'Rounded treble and warm saturation' }
 }
 export type Tone = keyof typeof colors

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { formatTime, moveTrack, trackFolder, type Profile, type Track } from './model'
 import { enqueue, selectTrack, toggleFavorite, updateList } from './queue'
+import { watchSize } from './resize'
 import { matchTracks } from './search'
 import { Picker } from './Controls'
 import type { UpdateProfile } from './playback'
@@ -97,10 +98,8 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       top: element.scrollTop, height: element.clientHeight,
       row: parseFloat(getComputedStyle(element).getPropertyValue('--row-height')) || 54
     })
-    const observer = new ResizeObserver(refresh)
-    observer.observe(element)
     refresh()
-    return () => observer.disconnect()
+    return watchSize(element, refresh)
   }, [entries.length > 0])
   useLayoutEffect(() => {
     const element = ref.current

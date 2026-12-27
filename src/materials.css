@@ -1,0 +1,283 @@
+/* The material sits above the skin's palette. Never replace the text and
+   accent pair. Keep the original Classic surfaces available unchanged. */
+main {
+  --machined: repeating-linear-gradient(0deg, #ffffff0c 0 1px, #00000010 1px 2px, #9cabc60c 2px 4px),
+    linear-gradient(113deg, #bdc8d646, #24324329 24%, #ffffff32 49%, #2634481a 71%, #b3becf3a);
+  --wood: repeating-linear-gradient(0deg,#2207001f,transparent 1px 3px), url('./grain.svg');
+  --raised: inset 0 1px 1px #fffc, inset 0 -2px 3px #13193340, 0 3px 4px #030d222e;
+  --edge: inset 0 1px 0 #ffffff7d, inset 0 -1px 0 #ffffff23, inset 1px 0 #ffffff38, inset -1px 0 #ffffff27;
+  --shell: var(--edge), 0 24px 60px -16px #0407254d, 0 4px 14px #07052516;
+}
+main[data-finish]:not([data-finish=Classic]) .eq { position: relative }
+main[data-finish]:not([data-finish=Classic]) .room-info {
+  position: relative; padding: clamp(16px, 2.8vw, 36px); border: 1px solid var(--line); border-radius: 28px;
+}
+main[data-finish]:not([data-finish=Classic]) :is(.panel,.room-info,.controls button) {
+  --light-x: 24%; --light-y: 0%;
+}
+main[data-finish]:not([data-finish=Classic]) .controls button {
+  position: relative;
+  background-image: radial-gradient(circle at var(--light-x) var(--light-y), #fff4, #fff0 65%);
+}
+main[data-finish]:not([data-finish=Classic]) .controls .play {
+  color: var(--ink); background-color: var(--accent); border-radius: 50%; box-shadow: var(--raised), 0 3px 12px var(--shadow);
+}
+main[data-finish]:not([data-finish=Classic])[data-motion=true] .on-air .controls .play {
+  animation: none;
+}
+main[data-finish]:not([data-finish=Classic])[data-motion=true] .on-air .controls .play::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 20px color-mix(in srgb,var(--accent) 55%,transparent);
+  animation: breathe 2.1s ease-in-out infinite alternate;
+}
+@keyframes breathe { from { opacity: .18 } to { opacity: .78 } }
+
+/* Liquid glass. The landscape remains in the page, behind real translucent
+   panels. Highlights are local to the surface under the pointer. */
+main[data-finish=Glass] {
+  --wave-a: #048680; --wave-b: #2b409a; --wave-c: #a3fc69;
+  --glass: color-mix(in srgb, var(--surface) 67%, transparent);
+  --lip: #ecfaff52;
+  --muted: color-mix(in srgb,var(--text) 81%,var(--surface));
+  isolation: isolate;
+}
+main[data-finish=Glass][data-skin=Silver] {
+  --wave-a: #2d8bfc; --wave-b: #b18cea; --wave-c: #77eaf9;
+  --lip: #ffffffab; --glass: #f9fdff99;
+}
+main[data-finish=Glass][data-skin=Lagoon] { --wave-a: #058ab9; --wave-b: #4045aa; --wave-c: #4effd2 }
+main[data-finish=Glass][data-skin=Ultraviolet] { --wave-a: #922ae9; --wave-b: #116adb; --wave-c: #ff609e }
+main[data-finish=Glass][data-skin=Amber] { --wave-a: #fb512b; --wave-b: #65203c; --wave-c: #ffbe63 }
+main[data-finish=Glass][data-skin=Arcade] { --wave-a: #4572d5; --wave-b: #7723b5; --wave-c: #00f7a1 }
+main[data-finish=Glass], main[data-finish=Glass] dialog.room {
+  background: radial-gradient(ellipse 86% 104% at 96% 35%,color-mix(in srgb, var(--wave-b) 78%,var(--base)), transparent 76%),
+    radial-gradient(ellipse 65% 92% at 0% 60%,color-mix(in srgb,var(--wave-a) 80%,var(--base)), transparent 92%),var(--base);
+}
+.glass-light {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none;
+  opacity: .89; mask-image: linear-gradient(to bottom,#0004,black 19% 77%,#0001);
+}
+main[data-finish=Glass] .room-light { opacity: .1 }
+main[data-finish=Glass] :is(.panel, .room-info) {
+  border-color: var(--lip);
+  background: linear-gradient(147deg,#fff2 0%,#ffffff05 31%,#00000005 64%,#fff1), var(--glass);
+  box-shadow: var(--shell);
+  -webkit-backdrop-filter: blur(28px) saturate(145%); backdrop-filter: blur(28px) saturate(145%);
+}
+main[data-finish=Glass] :is(.panel,.room-info)::after {
+  content: ''; position: absolute; pointer-events: none; inset: 0; border-radius: inherit;
+  background: radial-gradient(ellipse 320px 155px at var(--light-x) var(--light-y), #fff2, #fff0 85%);
+  box-shadow: inset 0 0 12px #ffffff1f; opacity: .65;
+}
+main[data-finish=Glass]:not(.popout) .panel { border-radius: 26px }
+main[data-finish=Glass] :is(dialog:not(.room), .pick-menu, .track-actions, .tip) {
+  background: linear-gradient(135deg,#fff1,transparent 42%), color-mix(in srgb,var(--surface) 96%,transparent);
+  border-color: var(--lip); box-shadow: var(--shell); border-radius: 20px;
+}
+main[data-finish=Glass] .tip { border-radius: 9px }
+main[data-finish=Glass] :is(.visual, .tabs, .search, .picker:not(.listname,.folders), .tools .speed, .room-views) {
+  background: color-mix(in srgb, var(--inset) 64%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 15%,transparent);
+  box-shadow: inset 0 2px 5px #0c12321c, 0 1px 0 #fff3; border-radius: 15px;
+}
+main[data-finish=Glass] :is(.tabs,.room-views) { border-radius: 30px; border: 0 }
+main[data-finish=Glass] :is(.controls button:not(.play), .tabs button[aria-pressed=true], .profile, .leave,
+    .room-views button[aria-pressed=true], .tone-strip .space-launch, header > button) {
+  border: 1px solid var(--lip); border-radius: 99px; box-shadow: var(--edge), 0 3px 6px #030d221a;
+  background-color: color-mix(in srgb, var(--surface) 44%, transparent);
+}
+main[data-finish=Glass] :is(.controls button, .tabs button,header button,.space-launch):is(:hover:not(:disabled),[aria-pressed=true]) {
+  background-color: color-mix(in srgb,var(--surface) 78%,var(--accent)); color: var(--accent);
+}
+main[data-finish=Glass] .controls .play, main[data-finish=Glass] .controls .play:hover:not(:disabled) {
+  border: 1px solid #fff9; background-color: var(--accent); color: var(--ink);
+  background-image: radial-gradient(ellipse 86% 56% at 50% -6%,#fffa,transparent),linear-gradient(166deg, #ffffff45, transparent 50%, #0001);
+}
+main[data-finish=Glass] :is(.tools, .tone-strip, .panel-title, .room-footer) { border-color: color-mix(in srgb,var(--text) 17%,transparent) }
+main[data-finish=Glass] .active {
+  border-radius: 14px; background: color-mix(in srgb, var(--selected) 80%, transparent);
+  box-shadow: inset 3px 0 var(--accent),inset 0 1px 0 #fff3;
+}
+main[data-finish=Glass] .miniature {
+  background: radial-gradient(at 20% 10%,color-mix(in srgb,var(--accent) 37%,transparent),transparent 55%),
+    linear-gradient(130deg,var(--base),var(--selected) 52%, var(--surface));
+}
+main[data-finish=Glass] .accent { border-radius: 22px; box-shadow: var(--raised) }
+main[data-finish=Glass] .art { border-radius: 16% }
+main[data-finish=Glass] :is(header,footer,.credits,.room-header,.room-footer) { text-shadow: 0 1px 5px var(--base) }
+main[data-finish=Glass] .room-views { background-color: var(--glass); box-shadow: var(--edge) }
+main[data-finish=Glass] .room-views button[aria-pressed=true] { color: var(--accent) }
+@media (prefers-reduced-transparency: reduce) {
+  main[data-finish=Glass] :is(.panel,.room-info,dialog:not(.room),.pick-menu) {
+    background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  main[data-finish=Glass] :is(.panel,.room-info) { background: var(--surface) }
+}
+
+/* Anodized metal with a horizontal grain and turned transport buttons. */
+main[data-finish=Titanium] :is(.panel, .room-info, dialog:not(.room)) {
+  --muted: color-mix(in srgb,var(--text) 88%,var(--surface));
+}
+main[data-finish=Titanium] :is(.panel, .room-info, dialog:not(.room), .miniature) {
+  background: var(--machined),var(--surface);
+  box-shadow: inset 0 1px #fff7, inset 0 -3px 1px #0004, inset 0 -4px #fff2, 0 10px 23px #04080e42;
+  border-color: color-mix(in srgb,var(--quiet),var(--surface) 36%);
+}
+main[data-finish=Titanium]:not(.popout) :is(.panel,.room-info) { border-radius: 13px }
+main[data-finish=Titanium] :is(.panel,.room-info)::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(114deg,transparent calc(var(--light-x) - 125px),#ffffff17 var(--light-x),transparent calc(var(--light-x) + 105px));
+}
+main[data-finish=Titanium] .volume input::-webkit-slider-thumb { border: 1px solid var(--ink) }
+main[data-finish=Titanium] :is(.controls button,.controls .play) {
+  background-image: conic-gradient(from 30deg, #fff1, #fff7, #0001, #ffffff50, #0001, #fff5, #fff1);
+  border-radius: 50%; box-shadow: inset 0 1px #fffb, inset 0 -2px 2px #0004, 0 0 0 1px #12192777, 0 3px 4px #0005;
+}
+main[data-finish=Titanium] .controls button:not(.play) { background-color: var(--surface) }
+main[data-finish=Titanium] :is(.controls button[aria-pressed=true],.controls button:not(.play):hover) { background-color: var(--selected) }
+main[data-finish=Titanium] :is(.visual, .tabs, .search,.room-views) {
+  box-shadow: inset 0 3px 6px #0003,0 1px 0 #ffffff61; border-radius: 6px;
+}
+main[data-finish=Titanium] .band input::-webkit-slider-thumb {
+  height: 13px; border-radius: 3px; background: linear-gradient(90deg, #ebedf0, #888e9e 38%, var(--ink) 42% 57%, #888e9e 59%, #f6f8fd);
+  border: 1px solid #151723; box-shadow: 0 1px 3px #0006;
+}
+
+/* Lacquered walnut surrounding an inset faceplate. */
+main[data-finish=Walnut], main[data-finish=Walnut] dialog.room {
+  background: linear-gradient(170deg,#180b046b,#170901c4),var(--wood),#422716;
+}
+main[data-finish=Walnut][data-skin=Silver],main[data-finish=Walnut][data-skin=Silver] dialog.room {
+  background: linear-gradient(135deg,#fffadac4,#ffc18fbf),var(--wood),#e7bf96;
+}
+main[data-finish=Walnut][data-skin],main[data-finish=Walnut][data-skin] dialog.room { background-size: auto,auto,cover }
+main[data-finish=Walnut] :is(.panel,.room-info,dialog:not(.room),.miniature) {
+  background: linear-gradient(155deg, color-mix(in srgb,var(--surface) 92%,transparent), var(--surface) 78%) padding-box,
+    var(--wood) border-box;
+  background-size: auto,auto,cover;
+  box-shadow: inset 0 0 0 1px #0006, inset 0 1px 0 1px #fff3, 0 0 0 3px #653923,
+    0 0 0 4px #b7814f, 0 3px 0 4px #170b03, 0 12px 27px #12080670;
+  border: 1px solid transparent;
+}
+main[data-finish=Walnut] :is(.controls button:not(.play), .profile, .tools .speed) {
+  background: linear-gradient(#fff1,#0002),var(--surface); border-radius: 7px;
+  box-shadow: inset 0 1px 0 #ffecd67d, inset 0 -2px 0 #321c14a3, 0 1px 2px #190900b8;
+}
+main[data-finish=Walnut] :is(.controls button[aria-pressed=true],.controls button:not(.play):hover) { background-color: var(--selected) }
+main[data-finish=Walnut] .controls .play { outline: 2px solid #c18a56; outline-offset: 2px }
+main[data-finish=Walnut] .room-light { display: none }
+main[data-finish=Walnut] :is(.room-wordmark, .brand) { letter-spacing: -.6px; font-family: Georgia, serif }
+main[data-finish=Walnut] :is(.visual,.tabs,.search) { border-radius: 6px; box-shadow: inset 0 2px 5px #0004,0 1px #d5b28b70 }
+main[data-finish=Walnut] .miniature {
+  background: linear-gradient(var(--surface), color-mix(in srgb,var(--surface) 55%,transparent)),var(--wood);
+  box-shadow: inset 0 0 0 2px #a47147;
+}
+
+/* Porcelain with molded controls, inset tracks and a soft edge light. */
+main[data-finish=Ceramic], main[data-finish=Ceramic] dialog.room {
+  --clay: color-mix(in srgb, var(--surface) 89%,var(--muted));
+  --depth: color-mix(in srgb,var(--base),#090c1b 23%);
+  --rise: 4px 5px 8px color-mix(in srgb,var(--depth) 65%,transparent), -3px -3px 6px #ffffff1c, inset 0 1px 2px #fff5;
+  background: linear-gradient(125deg,color-mix(in srgb,var(--clay),var(--glow) 55%), var(--base));
+}
+main[data-finish=Ceramic] :is(.panel, .room-info, dialog:not(.room), .miniature) {
+  background: linear-gradient(150deg,#ffffff13,transparent 65%),var(--clay);
+  border-color: #ffffff12; box-shadow: var(--rise),0 11px 28px -8px color-mix(in srgb,var(--depth) 50%,transparent);
+}
+main[data-finish=Ceramic]:not(.popout) :is(.panel,.room-info,dialog:not(.room)) { border-radius: 31px }
+main[data-finish=Ceramic] :is(.controls button:not(.play), .profile, .accent, .tools button,.tabs button[aria-pressed=true]) {
+  border: 0; border-radius: 30px; box-shadow: var(--rise);
+}
+main[data-finish=Ceramic] :is(.controls button:not(.play),.profile, .tools button) { background-color: var(--clay) }
+main[data-finish=Ceramic] :is(.visual,.tabs,.search,.room-views,.controls button[aria-pressed=true],.tools button[aria-pressed=true]) {
+  background-color: color-mix(in srgb,var(--clay) 75%,var(--inset)); border: 0;
+  border-radius: 24px; box-shadow: inset 3px 3px 5px #04051a30,inset -2px -2px 4px #ffffff20;
+}
+main[data-finish=Ceramic] .visual { border-radius: 18px }
+main[data-finish=Ceramic] .art { border-radius: 22% }
+main[data-finish=Ceramic] .tabs button[aria-pressed=true] { background: var(--surface) }
+
+main.popout[data-finish] .panel { border-radius: 0 }
+main[data-finish]:not([data-finish=Classic]) .room-scope { overflow: visible }
+main[data-finish]:not([data-finish=Classic]) .room-scope canvas { filter: drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 35%,transparent)) }
+
+/* Material chips and the acoustic preview. */
+dialog:has(.skin-gallery) { width: min(536px, 95vw) }
+.category { font-size: 11px; font-weight: 780; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; margin: 12px 0 8px }
+.finishes { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px }
+.finishes button { flex-direction: column; min-width: 0; gap: 6px; padding: 3px; font-size: 12px; text-align: center }
+.finishes button i {
+  height: 42px; width: 100%; border-radius: 11px; display: grid; place-items: center;
+  box-shadow: inset 0 1px 0 #fff5, inset 0 -1px 1px #0003, 0 2px 4px var(--shadow); border: 1px solid var(--line);
+}
+.finishes button[aria-pressed=true] i { outline: 2px solid var(--accent); outline-offset: 1px }
+.finishes button i svg { background: var(--accent); color: var(--ink); padding: 3px; border-radius: 50%; stroke-width: 3 }
+.finishes [data-finish=Classic] i { background: var(--face),var(--inset) }
+.finishes [data-finish=Glass] i {
+  background: radial-gradient(ellipse 87% 105% at 5% 15%, #fff9,transparent 76%),
+    linear-gradient(145deg,#5238bb,#77fbff 41%,#fff 43%,#aaa0ff 48%,#7d6ff4 63%,#82dafe);
+  box-shadow: var(--edge), 0 3px 6px var(--shadow);
+}
+.finishes [data-finish=Titanium] i { background: var(--machined),linear-gradient(135deg,#a3abc0,#585e6d 34%,#d2dbe4,#585e6d) }
+.finishes [data-finish=Walnut] i { background: var(--wood) }
+.finishes [data-finish=Ceramic] i { background: linear-gradient(140deg,#fffef9,#c3c2bc); box-shadow: inset -3px -4px 5px #8b8b8b5c,inset 3px 3px 6px white }
+dialog:has(.skin-gallery) .cache-setting { margin: 10px 0; font-size: 14px }
+dialog:has(.skin-gallery) .cache-setting .picker { min-width: 150px }
+dialog:has(.skin-gallery,.space-gallery) > .outline { margin-left: auto; margin-top: 14px; min-width: 86px; background: var(--accent); color: var(--ink); border-radius: 22px }
+.space-launch { border: 1px solid var(--line); gap: 4px; font-size: 12px; flex-shrink: 0; min-width: 32px }
+.space-launch svg { width: 16px }
+.space-power, .space-power span, .space-gallery { display: flex; gap: 8px }
+.space-power { justify-content: space-between; align-items: center; margin: 14px 0 }
+.space-power > span { flex-direction: column; gap: 3px }
+.space-power small, .space-gallery small { color: var(--muted); font-weight: 520 }
+.space-gallery { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px }
+.space-gallery button { display: grid; position: relative; gap: 3px; padding: 10px; background: var(--inset); border: 1px solid var(--line) }
+.space-gallery button:is(:hover,[aria-pressed=true]) { color: var(--accent); border-color: var(--accent) }
+.space-gallery button svg:first-child { width: 100%; height: auto; color: var(--accent) }
+.space-gallery button svg:last-child { position: absolute; right: 7px; bottom: 8px; width: 15px }
+.room-mix { margin: 14px 0; gap: 14px; font-size: 14px; font-weight: 650 }
+.room-mix input { max-width: none }
+.room-mix output { min-width: 40px; text-align: right }
+@media (max-width: 485px), (min-width:720px) and (max-width:940px) {
+  .tone-strip > span, .tone-strip > svg { display: none }
+  .tone-strip { gap: 4px }
+  .eq .tone-strip .picker { width: 90px; max-width: 35%; flex-shrink: 0 }
+  .tone-strip .volume input { min-width: 30px }
+}
+@media (max-width: 365px) { .space-launch span { display: none } }
+@media (max-width: 490px) {
+  dialog:has(.skin-gallery) { padding: 13px; max-width: 96vw }
+  .finishes { gap: 4px }
+  .finishes button { font-size: 11px; padding-inline: 1px; justify-content: start; line-height: 1.2 }
+  .finishes button i { height: 35px }
+  .skin-gallery { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px }
+  .skin-card > span:last-child { font-size: 11px; padding: 5px }
+  .skin-card > span:last-child svg { width: 11px }
+  .mini-meter { padding-inline: 0 }
+}
+@media (max-height: 750px) {
+  dialog:has(.skin-gallery, .space-gallery) { max-height: calc(100dvh - 18px); padding-block: 12px }
+  dialog:has(.skin-gallery) .category { margin-block: 7px 5px }
+  dialog:has(.skin-gallery) :is(.cache-setting, .panel-title) { margin-block: 7px }
+  dialog:has(.skin-gallery) > .outline { margin-top: 7px }
+  .mini-meter { height: 24px }
+  .miniature { padding-block: 5px; gap: 4px }
+  .finishes button i { height: 32px }
+}
+@media (max-width: 850px), (max-height: 590px) {
+  main[data-finish]:not([data-finish=Classic]) .room-info { padding: 12px }
+  .room-views { gap: 2px }
+  .room-views button { padding-inline: 6px }
+}
+@media (max-width: 690px) {
+  main[data-finish]:not([data-finish=Classic]) .room-info { padding-block: 6px 10px }
+  .room .volume { margin-right: 0 }
+  .room-views button { min-width: 32px }
+}
+@media (max-width: 365px) {
+  .room-layout { width: 95%; padding-block: 8px }
+  .room-views button { min-width: 29px }
+  main[data-finish]:not([data-finish=Classic]) .room .controls { gap: 0 }
+}

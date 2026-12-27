@@ -234,6 +234,8 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     if (player?.audio.src && active.current === profile.current && !player.audio.error) {
       if (!player.audio.paused) {
         player.audio.pause()
+        // The final timeupdate is asynchronous. Freeze both displays immediately.
+        setPosition(player.audio.currentTime)
         return
       }
       try {
@@ -295,6 +297,11 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   return {
     track, index, duration, position, peaks, playing, buffering, cache, cover, engine,
     seek, play, playPause, playImported, step, rememberPosition,
+    tap(finish: Profile['finish']) {
+      if (profile.muted || !profile.volume) return
+      const player = engine.current ?? prepare()
+      player.tap(finish)
+    },
     timer: sleepUntil ? Math.max(0, Math.ceil((sleepUntil - clock) / 1000)) : 0, setTimer
   }
 }

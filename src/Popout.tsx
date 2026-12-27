@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { ArrowDownLeft, ChevronDown, ChevronUp, Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { Hints } from './Controls'
 import { Meter, Timeline, TrackTitle } from './Display'
-import { formatTime, type Profile } from './model'
+import { Backdrop } from './Materials'
+import { formatTime, nextVisual, type Profile } from './model'
 import type { UpdateProfile, usePlayback } from './playback'
 import { toggleFavorite } from './queue'
 import { usePointer } from './cursor'
@@ -83,7 +84,8 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   const sizeLabel = wide ? 'Compress mini player' : 'Expand mini player'
   if (win.closed) return null
   return createPortal(<main style={cursors} className={'popout' + (wide ? ' expanded' : '') + (wide && queue ? ' queued' : '')} data-skin={p.skin}
-    data-motion={motion} data-cursor={p.themedCursor}>
+    data-motion={motion} data-cursor={p.themedCursor} data-finish={p.finish}>
+    {p.finish === 'Glass' && <Backdrop />}
     <Hints doc={win.document} />
     <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Mini player">
       <div className="screen">
@@ -101,8 +103,8 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
             <button aria-label="Dock player" data-tip="Dock player" onClick={dock}><ArrowDownLeft /></button>
           </div>
           <span className="source">{buffering ? 'Buffering…' : track?.artist || track?.source || 'Choose a track in the main player'}</span>
-          {wide && !queue && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ ribbon: !p.ribbon })}>
-            <Meter analyzer={playing ? engine.current?.analyzer : undefined} ribbon={p.ribbon} skin={p.skin} motion={motion} />
+          {wide && !queue && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ visual: nextVisual(p.visual) })}>
+            <Meter analyzer={playing ? engine.current?.analyzer : undefined} visual={p.visual} skin={p.skin} motion={motion} />
           </button>}
         </div>
       </div>

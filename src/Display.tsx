@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { watchSize } from './resize'
 import { formatTime, type Profile } from './model'
 
 export function TrackTitle({ title }: { title: string }) {
@@ -11,17 +12,15 @@ export function TrackTitle({ title }: { title: string }) {
       text.style.setProperty('--travel-time', (3 + overflow / 34) + 's')
       text.toggleAttribute('data-overflow', overflow > 2)
     }
-    const resize = new ResizeObserver(measure)
-    resize.observe(text)
     measure()
-    void text.ownerDocument.fonts.ready.then(measure)
-    return () => resize.disconnect()
+    void text.ownerDocument.fonts.ready.then(() => { if (text.isConnected) measure() })
+    return watchSize(text, measure)
   }, [title])
   return <strong data-tip={title}><span key={title} ref={ref}>{title}</span></strong>
 }
 
-export function Meter({ analyzer, ribbon, motion, skin }: {
-  analyzer?: AnalyserNode; ribbon: boolean; motion: boolean; skin: Profile['skin']
+export function Meter({ analyzer, visual, motion, skin }: {
+  analyzer?: AnalyserNode; visual: Profile['visual']; motion: boolean; skin: Profile['skin']
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -76,7 +75,9 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
           bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
         })
       }
-      if (ribbon) {
+      if (visual === 'Prism') {
+        prism(context, width, height, levels, accent, highlight, active() ? last : 0)
+      } else if (visual === 'Ribbon') {
         if (active()) analyzer!.getByteTimeDomainData(signal)
         for (let line = 0; line < 12; line++) {
           context.beginPath()
@@ -133,15 +134,14 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       draw()
     }
     refresh()
-    const resize = new ResizeObserver(refresh)
-    resize.observe(element)
+    const stop = watchSize(element, refresh)
     return () => {
       if (!win.closed) win.cancelAnimationFrame(frame)
-      resize.disconnect()
+      stop()
       player?.style.removeProperty('--energy')
     }
-  }, [analyzer, ribbon, motion, skin])
-  return <canvas className="meter" ref={canvas} aria-hidden="true" />
+  }, [analyzer, visual, motion, skin])
+  return <canvas className="meter" data-visual={visual} ref={canvas} aria-hidden="true" />
 }
 
 export function Timeline({ peaks, position, duration, seek, skin }: {
@@ -187,9 +187,7 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
       }
     }
     draw()
-    const resize = new ResizeObserver(draw)
-    resize.observe(element)
-    return () => resize.disconnect()
+    return watchSize(element, draw)
   }, [peaks, progress, skin])
   return <div className="timeline" onPointerMove={event => {
     if (!duration || event.pointerType === 'touch') return
@@ -203,4 +201,52 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
     {duration > 0 && preview !== undefined && <span className="seek-tip" aria-hidden="true"
       style={{ left: preview * 100 + '%' }}>{formatTime(preview * duration)}</span>}
   </div>
+}
+
+// Three translucent spectral ridges, with frequency on the horizontal axis.
+// Subdivide the log bins for a smooth contour on the large room display.
+function prism(ctx: CanvasRenderingContext2D, width: number, height: number, levels: Float32Array,
+  accent: string, highlight: string, time: number) {
+  const light = ctx.createLinearGradient(0, 0, width, 0)
+  light.addColorStop(0, accent)
+  light.addColorStop(.27, highlight)
+  light.addColorStop(.54, accent)
+  light.addColorStop(.78, highlight)
+  light.addColorStop(1, accent)
+  ctx.save()
+  ctx.translate(0, height / 2)
+  const count = levels.length
+  const steps = Math.min(198, Math.max(60, Math.floor(width / 2)))
+  for (let layer = 2; layer >= 0; layer--) {
+    const line = new Path2D()
+    for (let i = 0; i <= steps; i++) {
+      const x = i / steps
+      const phase = 2 * Math.PI * x
+      const bin = x * (count - 1)
+      const left = Math.floor(bin)
+      const f = bin - left
+      const level = levels[left] + (levels[Math.min(count - 1, left + 1)] - levels[left]) * f * f * (3 - 2 * f)
+      const drift = Math.sin(phase * (1.35 + layer * .74) - time * .0017 + layer * 2)
+      const envelope = Math.sin(Math.PI * x) ** .6
+      const rise = .1 + drift * .088 + .05 * Math.cos(phase * 3.6 + layer + time * .0012)
+      const y = Math.min(.48, Math.max(.01, rise * envelope + level * (.34 - .05 * layer)))
+      line.lineTo(x * width, -height * y)
+    }
+    for (const mirror of [false, true]) {
+      ctx.save()
+      if (mirror) ctx.scale(1, -.86)
+      const shade = ctx.createLinearGradient(0, -height / 2, 0, 0)
+      shade.addColorStop(0, layer === 1 ? accent : highlight)
+      shade.addColorStop(1, layer === 1 ? highlight : accent)
+      ctx.fillStyle = shade
+      ctx.globalAlpha = mirror ? .13 : .2
+      ctx.fill(line)
+      ctx.strokeStyle = layer === 0 ? light : layer === 1 ? highlight : accent
+      ctx.globalAlpha = (mirror ? .56 : .98) - layer * .16
+      ctx.lineWidth = layer ? 1 : 1.65
+      ctx.stroke(line)
+      ctx.restore()
+    }
+  }
+  ctx.restore()
 }

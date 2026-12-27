@@ -9,14 +9,15 @@ import { usePointer } from './cursor'
 import { registerStreams } from './stream'
 import { exportM3U, importM3U, playlistLimit } from './m3u'
 import { ListeningRoom } from './ListeningRoom'
-import { Equalizer } from './Equalizer'
+import { Equalizer, SpacePanel } from './Equalizer'
+import { Backdrop, shine } from './Materials'
 import { Hints, Picker } from './Controls'
 import { SkinGallery } from './Skins'
 import { MiniPlayer, usePopout } from './Popout'
 import { Meter, Timeline, TrackTitle } from './Display'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
-import { cacheSizes, formatTime, mergeTracks, newProfile, speeds, type Profile, type Track } from './model'
+import { cacheSizes, formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
 import { readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
 import { addToPlaylist, deletePlaylist, toggleFavorite, toggleShuffle, updateList } from './queue'
@@ -28,6 +29,7 @@ import './motion.css'
 import './controls.css'
 import './skins.css'
 import './room.css'
+import './materials.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -84,7 +86,9 @@ function App({ initial }: { initial: Library }) {
     win.addEventListener('pointercancel', finish)
     win.addEventListener('blur', finish)
   }
-  return <main style={cursors} onPointerDownCapture={beginDrag} data-skin={active.skin} data-motion={motion} data-cursor={active.themedCursor}>
+  return <main style={cursors} onPointerDownCapture={beginDrag} data-skin={active.skin} data-motion={motion}
+    data-finish={active.finish} data-cursor={active.themedCursor}>
+    {active.finish === 'Glass' && <Backdrop />}
     <Hints />
     <Deck key={active.id} profile={active} update={update} profiles={library.profiles} motion={motion}
       select={id => setLibrary(prev => ({ ...prev, active: id }))} create={create} error={error} />
@@ -102,7 +106,7 @@ type Props = {
 }
 
 const titles = {
-  profiles: 'Profiles', skins: 'Skins', sources: 'Music sources', help: 'Using SignalCrate',
+  profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
   track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
   delete: 'Delete playlist?', duplicate: 'Duplicate playlist', import: 'Import playlist'
@@ -418,6 +422,15 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const favorite = track && p.favorites.includes(track.id)
   const deckStyle = (p.compact ? ' compact' : '') + (p.showQueue ? '' : ' single') + (dragging ? ' dragging' : '')
   return <div className={'deck' + deckStyle}
+    onPointerMove={motion && (p.finish === 'Glass' || p.finish === 'Titanium') ? shine : undefined}
+    onClickCapture={event => {
+      // React also delivers clicks from the detached player through this tree.
+      const el = (event.target as Element).closest<HTMLElement>('button, [role=option], [data-sound]')
+      if (!el || el.matches('[aria-label=Mute], [aria-label=Unmute], :disabled')) return
+      if (el.dataset.sound ? !p.taps : p.taps) {
+        playback.tap((el.dataset.finish as Profile['finish']) || p.finish)
+      }
+    }}
     onDragOver={event => {
       event.preventDefault()
       if (event.dataTransfer.types.includes('Files')) setDragging(true)
@@ -474,13 +487,13 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             <span className="source">{buffering ? 'Buffering…' : track
               ? [track.artist, track.album].filter(Boolean).join(' · ') || track.source
               : 'Local files and network folders'}</span>
-            <button className="visual" aria-label="Switch visualizer" data-tip={p.ribbon ? 'Show spectrum' : 'Show ribbon'}
-              onClick={() => update({ ribbon: !p.ribbon })}>
+            <button className="visual" aria-label="Switch visualizer" data-tip={'Show ' + nextVisual(p.visual)}
+              onClick={() => update({ visual: nextVisual(p.visual) })}>
               <span aria-hidden="true" className={'tape ' + (!track ? 'idle' : buffering ? 'buffering' : playing ? 'playing' : 'paused')}
                 style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
                 <i className="reel left" /><i className="reel right" />
               </span>
-              <Meter analyzer={playing && !room ? engine.current?.analyzer : undefined} ribbon={p.ribbon} motion={motion} skin={p.skin} />
+              <Meter analyzer={playing && !room ? engine.current?.analyzer : undefined} visual={p.visual} motion={motion} skin={p.skin} />
             </button>
           </div>
         </div>
@@ -523,7 +536,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             () => update({ showQueue: p.compact || !p.showQueue, compact: false }))}
         </div>
       </section>
-      {p.showEq && !p.compact && <Equalizer profile={p} update={update} />}
+      {p.showEq && !p.compact && <Equalizer profile={p} update={update} openSpace={() => setModal('space')} />}
     </div>
     {(notice || error) && !busy && <div className="notice" role="status">{error || notice}
       {!busy && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
@@ -620,6 +633,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <input name="name" autoFocus defaultValue={modal === 'rename' ? list.name : modal === 'duplicate' ? list.name.slice(0, 33) + ' copy' : ''} required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
         <button className="accent">{modal === 'rename' ? 'Save' : modal === 'add' ? 'Create and add' : 'Create'}</button>
       </form>}
+      {modal === 'space' && <>
+        <SpacePanel profile={p} update={update} />
+        <button className="outline" onClick={() => setModal(undefined)}>Done</button>
+      </>}
       {modal === 'skins' && <>
         <SkinGallery profile={p} update={update} />
         <button className="outline" onClick={() => setModal(undefined)}>Done</button>
@@ -715,13 +732,14 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {modal === 'help' && <>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
-        <p>Open Listening room with the record button or V. Switch between vinyl, spectrum and ribbon. Press Escape to return.</p>
+        <p>Open Listening room with the record button or V. Switch between Vinyl, Spectrum, Ribbon and Prism. Press Escape to return.</p>
         <p>Drop an M3U or M3U8 file to match tracks already in the library. The playlist menu also lets you export an M3U8 file.</p>
         <p>Start a search match to play through those results. Clear the search to keep browsing. Choose Up next → Exit search mix to return to the full source.</p>
         <p>Pop out player opens a small window with the same stream. Keep this tab open. Use the chevron to show the spectrum and next track.</p>
         <p>Search handles typos and missing accents. Press Enter to play the best match. Select tracks lets you add a whole search or a Shift-click range to a playlist. Library shows all imported tracks.</p>
         <p>Choose Rock, Calm or another Sound filter and adjust strength while you listen. The floppy disk saves the ten EQ bands and preamp separately. Choose Off to bypass the filter.</p>
-        <p>Click the spectrum to switch visuals. Use the palette to change skins and the sliders to shape the sound.</p>
+        <p>Open Space by the sound filter to add a room effect. Adjust the mix and use the switch to compare with the original. Reset EQ and sound clears both effects.</p>
+        <p>Click the meter to cycle visuals. In Skins, combine any color with a material. Turn on Button sounds for subtle clicks that follow the material, volume and mute setting.</p>
         <p>Space plays or pauses. Use ← and → to seek five seconds. N and P skip tracks, F saves a favorite, M mutes, and / searches. Use Alt + ↑ or ↓ on a playlist row to move it.</p>
         <p>Use the track menu to play a song next, add it to the end of the queue, or add it to another playlist. The speed button opens the sleep timer.</p>
         <p>Profiles stay in this browser. Use Music sources to reconnect a folder or select files again. Click the memory counter to adjust the playback cache.</p>

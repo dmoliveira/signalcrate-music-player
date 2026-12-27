@@ -1,11 +1,12 @@
 import { memo, useState, type CSSProperties } from 'react'
-import { Minus, Plus, RotateCcw, Save, SlidersVertical, Trash2, X, AudioLines } from 'lucide-react'
+import { Minus, Plus, RotateCcw, Save, SlidersVertical, Trash2, X, AudioLines, AudioWaveform, Check } from 'lucide-react'
 import { bands, presets, type Profile } from './model'
+import { spaces, type Space } from './acoustics'
 import { colors, type Tone } from './sound'
 import { Picker, options } from './Controls'
 
-export const Equalizer = memo(function Equalizer({ profile, update }: {
-  profile: Profile; update: (changes: Partial<Profile>) => void
+export const Equalizer = memo(function Equalizer({ profile, update, openSpace }: {
+  profile: Profile; update: (changes: Partial<Profile>) => void; openSpace: () => void
 }) {
   const [expanded, expand] = useState(false)
   const [saving, save] = useState(false)
@@ -87,10 +88,53 @@ export const Equalizer = memo(function Equalizer({ profile, update }: {
           onChange={e => update({ amount: e.target.valueAsNumber })} />
         <output>{tone === 'Off' ? 'Dry' : amount + '%'}</output>
       </div>
+      <button className="space-launch" aria-label="Acoustic space" aria-pressed={profile.ambience}
+        data-tip={profile.ambience ? profile.space + ' · ' + profile.mix + '%' : 'Acoustic space'}
+        onClick={openSpace}><AudioWaveform /><span>Space</span></button>
       <button aria-label="Reset EQ and sound" data-tip="Reset EQ and sound" onClick={() => {
         applyPreset('Flat')
-        update({ tone: 'Off', amount: 75 })
+        update({ tone: 'Off', amount: 75, ambience: false, space: 'Studio', mix: 35 })
       }}><RotateCcw /></button>
     </div>
   </section>
 })
+
+export function SpacePanel({ profile: p, update }: {
+  profile: Profile; update: (changes: Partial<Profile>) => void
+}) {
+  const selected = spaces[p.space]
+  return <>
+    <div className="space-power">
+      <span><strong>{p.ambience ? p.space : 'Original space'}</strong>
+        <small>{p.ambience ? selected.hint : 'Choose a space to hear its reflections.'}</small></span>
+      <button className="toggle" role="switch" aria-label="Room reflections" aria-checked={p.ambience}
+        data-tip={p.ambience ? 'Bypass reflections' : 'Enable reflections'} onClick={() => update({ ambience: !p.ambience })}><span /></button>
+    </div>
+    <div className="space-gallery">
+      {(Object.keys(spaces) as Space[]).map((space, i) =>
+        <button key={space} aria-label={space} aria-pressed={p.ambience && p.space === space} data-tip={spaces[space].hint}
+          onClick={() => update({ space, ambience: true, mix: p.mix || 35 })}>
+          <svg viewBox="0 0 160 64" aria-hidden="true">
+            {Array.from({ length: 5 + i * 3 }, (_, k) => {
+              const width = 68 * .87 ** k
+              const h = width * .37
+              const top = 32 - h
+              const bend = [0, .35, .65, .95][i] * h
+              return <path key={k} d={'M' + (80 - width) + ' ' + (32 + h) + ' V' + (top + bend) +
+                ' Q80 ' + (top - bend) + ' ' + (80 + width) + ' ' + (top + bend) + ' V' + (32 + h) + 'Z'}
+                stroke="currentColor" fill="none" strokeOpacity={.9 - k * .05} />
+            })}
+          </svg>
+          <strong>{space}</strong><small>{spaces[space].decay} s</small>
+          {p.ambience && p.space === space && <Check />}
+        </button>)}
+    </div>
+    <div className="volume room-mix">
+      <label htmlFor="room-mix">Mix</label>
+      <input id="room-mix" aria-label="Reflection mix" type="range" min="0" max="100" value={p.mix}
+        aria-valuetext={p.mix + '%'} style={{ '--fill': p.mix + '%' } as CSSProperties}
+        onChange={event => update({ mix: event.target.valueAsNumber, ambience: true })} />
+      <output>{p.mix}%</output>
+    </div>
+  </>
+}

@@ -1,4 +1,5 @@
-import { bands, type Profile } from './model'
+import { fillImpulse, impact, impulseLength, spaceLevels, type Space } from './acoustics'
+import { bands, type Finish, type Profile } from './model'
 import { saturationCurve, stages, toneSettings } from './sound'
 import { StreamSession } from './stream'
 
@@ -24,7 +25,15 @@ export class Player {
   private dry = this.context.createGain()
   private wet = this.context.createGain()
   private saturation = this.context.createWaveShaper()
+  private bus = this.context.createGain()
+  private direct = this.context.createGain()
+  private room?: { space: Space; node: ConvolverNode; send: GainNode }
+  private space?: Space
+  private mix = 0
+  private impulse?: { space: Space; data: AudioBuffer }
   private gain = this.context.createGain()
+  private feedback = this.context.createGain()
+  private taps = new Map<Finish, AudioBuffer>()
   private parameters = new Map<AudioParam, number>()
   readonly stream: StreamSession
   private limit = 0
@@ -37,7 +46,13 @@ export class Player {
   constructor(report: (bytes: number, cached: boolean) => void) {
     this.stream = new StreamSession(report)
     this.audio.preload = 'metadata'
-    this.audio.addEventListener('seeking', () => { this.previousSample = -1 })
+    this.audio.addEventListener('seeking', () => {
+      this.previousSample = -1
+      this.releaseRoom(true)
+    })
+    this.audio.addEventListener('seeked', () => this.applyRoom())
+    this.audio.addEventListener('playing', () => this.applyRoom())
+    this.audio.addEventListener('pause', () => { if (this.audio.paused) this.releaseRoom(true) })
     this.analyzer.fftSize = 2048
     const source = this.context.createMediaElementSource(this.audio)
     let node: AudioNode = source
@@ -45,8 +60,10 @@ export class Player {
     for (const filter of this.toneFilters) node = node.connect(filter)
     node.connect(this.trim)
     this.saturation.curve = saturationCurve()
-    this.trim.connect(this.dry).connect(this.gain)
-    this.trim.connect(this.saturation).connect(this.wet).connect(this.gain)
+    this.trim.connect(this.dry).connect(this.bus)
+    this.trim.connect(this.saturation).connect(this.wet).connect(this.bus)
+    this.bus.connect(this.direct).connect(this.gain)
+    this.feedback.connect(this.context.destination)
     this.gain.connect(this.analyzer).connect(this.context.destination)
   }
   private smooth(param: AudioParam, target: number) {
@@ -54,6 +71,61 @@ export class Player {
     if (this.parameters.has(param)) param.setTargetAtTime(target, this.context.currentTime, .012)
     else param.value = target
     this.parameters.set(param, target)
+  }
+  private releaseRoom(immediate = false) {
+    const room = this.room
+    if (!room) return
+    this.room = undefined
+    const disconnect = () => {
+      this.bus.disconnect(room.node)
+      room.node.disconnect()
+      room.send.disconnect()
+    }
+    if (immediate) disconnect()
+    else {
+      room.send.gain.setTargetAtTime(0, this.context.currentTime, .012)
+      window.setTimeout(disconnect, 100)
+    }
+  }
+  private applyRoom() {
+    const space = this.space
+    const { direct, reflected } = spaceLevels(space ? this.mix : 0)
+    this.smooth(this.direct.gain, direct)
+    if (!space || !reflected || this.room?.space !== space) this.releaseRoom()
+    if (!space || !reflected || this.audio.paused || this.audio.seeking) return
+    if (!this.room) {
+      // Cache only the current stereo response. A seek starts a fresh convolver
+      // so the old track's tail never plays over the new position.
+      if (this.impulse?.space !== space) {
+        const rate = this.context.sampleRate
+        const data = this.context.createBuffer(2, impulseLength(space, rate), rate)
+        for (let ch = 0; ch < 2; ch++) fillImpulse(data.getChannelData(ch), space, rate, ch)
+        this.impulse = { space, data }
+      }
+      const node = this.context.createConvolver()
+      node.normalize = false
+      node.buffer = this.impulse.data
+      const send = this.context.createGain()
+      send.gain.value = 0
+      this.bus.connect(node).connect(send).connect(this.gain)
+      this.room = { space, node, send }
+    }
+    this.room.send.gain.setTargetAtTime(reflected, this.context.currentTime, .012)
+  }
+  tap(finish: Finish) {
+    if (this.context.state === 'suspended') void this.context.resume().catch(() => {})
+    let buffer = this.taps.get(finish)
+    if (!buffer) {
+      const rate = this.context.sampleRate
+      const samples = impact(finish, rate)
+      buffer = this.context.createBuffer(1, samples.length, rate)
+      buffer.copyToChannel(samples, 0)
+      this.taps.set(finish, buffer)
+    }
+    const click = this.context.createBufferSource()
+    click.buffer = buffer
+    click.connect(this.feedback)
+    click.start()
   }
   apply(profile: Profile) {
     if (this.audio.defaultPlaybackRate !== profile.rate) this.audio.defaultPlaybackRate = profile.rate
@@ -70,10 +142,18 @@ export class Player {
     this.smooth(this.trim.gain, 10 ** (tone.trim / 20))
     this.smooth(this.dry.gain, 1 - tone.wet)
     this.smooth(this.wet.gain, tone.wet)
+    const space = profile.ambience ? profile.space : undefined
+    if (space !== this.space || profile.mix !== this.mix) {
+      this.space = space
+      this.mix = profile.mix
+      this.applyRoom()
+    }
+    this.smooth(this.feedback.gain, profile.muted ? 0 : profile.volume * .12)
     const db = profile.eq ? profile.preamp : 0
     this.smooth(this.gain.gain, profile.muted ? 0 : profile.volume * 10 ** (db / 20))
   }
   stop(clear = true) {
+    this.releaseRoom(true)
     this.audio.pause()
     this.audio.removeAttribute('src')
     this.audio.load()

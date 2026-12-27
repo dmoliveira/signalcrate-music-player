@@ -1,3 +1,15 @@
+# SignalCrate v0.8.0
+
+- 🫧 **Liquid glass** brings translucent panels, rounded controls and highlights that follow your pointer. Combine **Classic**, **Liquid glass**, **Titanium**, **Walnut** or **Ceramic** with any of the six colors in **Skins**.
+- 🌈 **Prism** turns the spectrum into mirrored contours of light. Click the meter to switch views, or press **V** and choose Prism in the listening room.
+- 🎧 **Space** adds stereo reflections from a Studio, Chamber, Hall or Cathedral. Set the mix, then use the switch to compare. The effect runs locally and starts off.
+- 🎛️ **Vocal**, **Lo-fi** and **Air** join the sound filters. **Reset EQ and sound** also clears the room effect.
+- 🔉 Enable **Button sounds** in Skins for material-specific taps that respect player volume and mute.
+
+Existing profiles keep their color and visualizer with the Classic finish. New profiles start with Graphite, Liquid glass and Prism. The pop-out follows the main player’s skin and uses the same stream.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.8.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.7.0
 
 - 💿 **Listening room** opens with the record button or **V**. Watch the stylus move across the grooves and the outer ring react to the music, or choose **Spectrum** or **Ribbon**. Press Escape to return.

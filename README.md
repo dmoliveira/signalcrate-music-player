@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://dmoliveira.github.io/signalcrate-music-player/">
-    <img src="docs/player.jpg" alt="SignalCrate in Graphite with cover art, spectrum, equalizer and playlist" width="1080">
+    <img src="docs/player.jpg" alt="SignalCrate in Lagoon liquid glass with the Prism visualizer, equalizer and playlist" width="1080">
   </a>
 </p>
 
@@ -25,17 +25,29 @@
 
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
-3. Drag the waveform to seek. Hover for a time preview or click the spectrum to switch to the ribbon.
+3. Drag the waveform to seek. Hover for a time preview. Click the visualizer to cycle through **Spectrum**, **Ribbon** and **Prism**.
 4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
-5. Choose **Skins** to preview Graphite, Silver, Ultraviolet, Amber, Lagoon and Arcade. Set the visualizer, themed pointer and animations separately. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile.
+5. Open **Skins** with the palette button. The main player, listening room and mini player share your material and color. Each profile saves its own choices.
 
 <p align="center">
   <img src="docs/mini-player.png" alt="Compact mini player in the Arcade skin" width="418">
 </p>
 
+## 🪩 Mix materials and colors
+
+Choose Graphite, Silver, Ultraviolet, Amber, Lagoon or Arcade. Try **Silver + Liquid glass** for frosted controls and moving highlights, **Graphite + Titanium** for brushed metal, **Amber + Walnut** for a vintage receiver or **Silver + Ceramic** for molded keys. **Classic** restores the original finish on any skin.
+
+Existing profiles keep their previous visualizer and Classic finish. New profiles start in Graphite with Liquid glass and Prism. Set the themed cursor and animations separately. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile.
+
+**Button sounds** is optional. Turn it on to hear a different tap for each material. Taps follow player volume and mute. They stay out of the music effects and meters.
+
+<p align="center">
+  <img src="docs/skins.jpg" alt="The five material swatches and six color previews in Skins" width="630">
+</p>
+
 ## 💿 Listening room
 
-Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum** and **Ribbon** give the album art more space. Each profile remembers its chosen view.
+Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum**, **Ribbon** and **Prism** show the album art above the live meter. Prism draws mirrored layers from the current track’s frequency levels. Each profile remembers its chosen view.
 
 Drag the waveform to seek, adjust the volume, save a favorite or click **Up next** to skip ahead. Press **Escape** or **V** to return to the playlist. Motion settings also apply here.
 
@@ -45,10 +57,11 @@ Drag the waveform to seek, adjust the volume, save a favorite or click **Up next
 
 ## 🎚️ Shape the sound
 
-- Pick **Sound → Rock** for more guitar presence, **Calm** for softer highs, **Acoustic** for clarity, **Club** for deeper bass, or **Tape** for warmth. Adjust the strength as you listen. Choose **Off** to hear the original tone with your current EQ.
+- Pick **Sound → Rock** for more guitar presence, **Calm** for softer highs, **Acoustic** for clarity, **Club** for deeper bass, or **Tape** for warmth. Try **Vocal** for more presence, **Lo-fi** for softer edges or **Air** for more high-end detail. Adjust strength as you listen. **Off** bypasses the filter.
+- Open **Space** beside the sound filter to try **Studio**, **Chamber**, **Hall** or **Cathedral**. Start with a 20–35% mix. Toggle reflections to compare with the original acoustics. Zero mix is dry. New and upgraded profiles start with reflections off.
 - The ten-band equalizer has eight starting presets. Boosted presets lower the preamp to leave headroom. Double-click a band to reset it. Use **Fine adjustments** for half-decibel steps and **Save EQ preset** to store a named curve and preamp. To delete a saved preset, select it, open the save panel and choose the trash icon.
-- The EQ switch bypasses the graphic EQ independently. **Reset EQ and sound** returns to Flat and turns off the sound filter.
-- Processing runs locally during playback using Web Audio filters and a blend of soft saturation on Rock, Club and Tape. These effects adjust tone and texture. They leave the arrangement, instruments and source files intact.
+- The EQ switch bypasses the graphic EQ independently. **Reset EQ and sound** returns to Flat and turns off the sound filter and room reflections.
+- Processing runs locally during playback using Web Audio filters and soft saturation on Rock, Club, Tape and Lo-fi. Space uses a locally generated stereo impulse response, with a new reverb tail after each seek or track change. These effects leave the arrangement, instruments and source files intact.
 
 ## 🗂️ Organize music
 
