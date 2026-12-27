@@ -14,24 +14,52 @@ const prefix = '/local/' + token + '/'
 const site = fileURLToPath(new URL('./dist/', import.meta.url))
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.webp': 'image/webp', '.png': 'image/png',
+  '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.wave': 'audio/wav', '.m4a': 'audio/mp4',
   '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.oga': 'audio/ogg',
   '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.webm': 'audio/webm', '.mp4': 'audio/mp4'
 }
-const music = new Map()
+let music = new Map()
+let scanQueue = Promise.resolve()
 const assets = new Map()
 
-async function walk(root, directory, visit) {
+async function walk(root, directory, visit, recursive = true, onSkip) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) await walk(root, path, visit)
-    else if (entry.isFile()) visit(path, relative(root, path).split(sep).join('/'))
+    if (entry.isDirectory() && recursive) {
+      try {
+        await walk(root, path, visit, recursive, onSkip)
+      } catch (error) {
+        if (!onSkip) throw error
+        onSkip()
+      }
+    } else if (entry.isFile()) {
+      visit(path, relative(root, path).split(sep).join('/'))
+    }
   }
 }
+
+async function scanLibrary(recursive) {
+  const previous = new Map([...music].map(([id, file]) => [file.path, id]))
+  const found = new Map()
+  let skipped = 0
+  await walk(root, root, (path, name) => {
+    if (!mime[extname(name).toLowerCase()]?.startsWith('audio/')) return
+    found.set(previous.get(path) || randomUUID(), { name, path })
+  }, recursive, () => { skipped++ })
+  const items = [...found].map(([id, file]) => ({ name: file.name, url: prefix + id }))
+  // Keep existing URLs usable during a shallow or incomplete scan.
+  for (const [id, file] of music) {
+    if (skipped || (!recursive && file.name.includes('/'))) found.set(id, file)
+  }
+  music = found
+  return { folder, items, skipped }
+}
+
 async function stream(req, res, path) {
-  const { size } = await stat(path)
+  const { size, mtime } = await stat(path)
+  res.setHeader('Last-Modified', mtime.toUTCString())
   const range = byteRange(req.headers.range, size)
   res.setHeader('Accept-Ranges', 'bytes')
   if (!range) {
@@ -61,12 +89,11 @@ async function serve(req, res) {
   }
   const url = new URL(req.url, origin)
   if (url.pathname === prefix + 'library') {
-    const items = []
-    for (const [id, file] of music) {
-      if (url.searchParams.get('recursive') === 'false' && file.name.includes('/')) continue
-      items.push({ name: file.name, url: prefix + id })
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ folder, items }))
+    // Serialize simultaneous refreshes so a slow scan cannot overwrite a newer one.
+    const scan = scanQueue.then(() => scanLibrary(url.searchParams.get('recursive') !== 'false'))
+    scanQueue = scan.catch(() => {})
+    const library = await scan
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(library))
     return
   }
   if (url.pathname.startsWith(prefix)) {
@@ -88,12 +115,8 @@ const folder = basename(root)
 await walk(site, site, (path, name) => {
   if (mime[extname(name)]) assets.set('/' + name, path)
 })
-await walk(root, root, (path, name) => {
-  const ext = extname(name).toLowerCase()
-  if (mime[ext]?.startsWith('audio/')) music.set(randomUUID(), { name, path })
-})
-if (!music.size) {
-  console.error('No supported music files found in the selected folder.')
+if (!(await stat(root)).isDirectory()) {
+  console.error('Choose a mounted music folder.')
   process.exit(1)
 }
 const server = createServer((req, res) => {
@@ -103,7 +126,7 @@ const server = createServer((req, res) => {
   })
 })
 server.listen(port, host, () => {
-  console.log('SignalCrate · ' + music.size + ' tracks · ' + folder)
+  console.log('SignalCrate · ' + folder)
   console.log(origin + '/#local=' + token)
   console.log('Keep this window open while listening. Press Control-C to stop.')
 })

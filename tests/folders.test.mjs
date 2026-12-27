@@ -64,3 +64,38 @@ test('a shallow refresh cannot erase nested entries or tracks from another playl
   assert.deepEqual(updated.lists, p.lists)
   assert.equal(updated.tracks.length, 3)
 })
+test('an unreadable nested folder preserves old tracks and lets siblings refresh', async () => {
+  const folder = directory('Music', [song('root.mp3'), directory('Collection', [song('a.mp3')])])
+  const original = mergeTracks(newProfile('Listener'), (await scan(folder)).tracks, 'Music')
+  const inaccessible = {
+    name: 'Collection', kind: 'directory', isDirectory: true,
+    async *values() { throw new Error('Unavailable') },
+    createReader() { return { readEntries: (_, reject) => reject(new Error('Unavailable')) } }
+  }
+  const partial = directory('Music', [inaccessible, song('root.mp3'), song('new.mp3')])
+  for (const read of [scan, scanDropped]) {
+    const result = await read(partial)
+    assert.equal(result.skipped, 1)
+    assert.deepEqual(result.tracks.map(t => t.title), ['new', 'root'])
+    const merged = mergeTracks(original, result.tracks, 'Music', true, !!result.skipped)
+    assert.deepEqual(merged.tracks.map(t => t.title), ['a', 'root', 'new'])
+    await assert.rejects(read(inaccessible), /Unavailable/)
+  }
+})
+
+test('a refresh retains discovered tags and removes deleted tracks from favorites and the queue', async () => {
+  const tracks = (await scan(root)).tracks
+  const p = mergeTracks(newProfile('Listener'), tracks, 'Music')
+  p.tracks[0] = { ...p.tracks[0], artist: 'Artist', title: 'Song', duration: 123 }
+  p.favorites = [tracks[0].id, tracks[1].id]
+  p.current = tracks[1].id
+  p.remaining = [tracks[2].id]
+  p.requests = [tracks[0].id]
+  const updated = mergeTracks(p, [tracks[0]], 'Music')
+  assert.equal(updated.tracks[0].title, 'Song')
+  assert.equal(updated.tracks[0].duration, 123)
+  assert.deepEqual(updated.favorites, [tracks[0].id])
+  assert.deepEqual(updated.requests, [tracks[0].id])
+  assert.deepEqual(updated.remaining, [])
+  assert.equal(updated.current, undefined)
+})

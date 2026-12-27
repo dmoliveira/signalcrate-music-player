@@ -1,4 +1,4 @@
-import { AudioCache, streamResponse } from './stream-cache.js'
+import { AudioCache, localAudio, streamResponse } from './stream-cache.js'
 
 const sessions = new Map()
 const prefix = new URL('./stream/', self.registration.scope).pathname
@@ -22,6 +22,7 @@ self.addEventListener('message', event => {
     if (clear) session.cache.clear()
     session.cache.resize(limit)
     session.file = file
+    session.remote = undefined
     session.id = id
     return
   }
@@ -30,11 +31,13 @@ self.addEventListener('message', event => {
   if (action === 'resize') session.cache.resize(limit)
   if (action === 'close') {
     session.file = null
+    session.remote = undefined
     if (clear) session.cache.clear()
   }
   if (action === 'dispose') {
     sessions.delete(owner)
     session.file = null
+    session.remote = undefined
     session.cache.clear()
   }
 })
@@ -49,5 +52,13 @@ self.addEventListener('fetch', event => {
     return
   }
   const active = () => session.token === token && !!session.file
-  event.respondWith(streamResponse(event.request, session.file, session.cache, session.id, active))
+  if (typeof session.file !== 'string') {
+    event.respondWith(streamResponse(event.request, session.file, session.cache, session.id, active))
+    return
+  }
+  session.remote ??= localAudio(session.file, self.location.origin)
+  event.respondWith(session.remote.then(file => {
+    if (!active()) return new Response(null, { status: 410 })
+    return streamResponse(event.request, file, session.cache, session.id + ':' + file.version, active)
+  }).catch(() => new Response(null, { status: 503 })))
 })

@@ -4,6 +4,7 @@ export const blockSize = 128 * 1024
 
 export class AudioCache {
   blocks = new Map()
+  pending = new Map()
   bytes = 0
   epoch = 0
   constructor(limit, changed = () => {}) {
@@ -21,6 +22,7 @@ export class AudioCache {
   }
   clear() {
     this.epoch++
+    this.pending.clear()
     this.blocks.clear()
     this.bytes = 0
     this.changed(0)
@@ -33,7 +35,18 @@ export class AudioCache {
       return cached
     }
     const epoch = this.epoch
-    const data = new Uint8Array(await file.slice(start, end).arrayBuffer())
+    // The audio element and the tag reader can request the same block concurrently.
+    let pending = this.pending.get(key)
+    if (!pending) {
+      pending = file.slice(start, end).arrayBuffer()
+      this.pending.set(key, pending)
+    }
+    let data
+    try {
+      data = new Uint8Array(await pending)
+    } finally {
+      if (this.pending.get(key) === pending) this.pending.delete(key)
+    }
     if (data.byteLength !== end - start) throw new Error('Incomplete audio read')
     if (this.epoch === epoch && active() && this.limit >= data.byteLength && !this.blocks.has(key)) {
       this.blocks.set(key, data)
@@ -41,6 +54,37 @@ export class AudioCache {
       this.resize(this.limit)
     }
     return data
+  }
+}
+
+// The Mac launcher exposes only the selected folder on the same loopback origin.
+export async function localAudio(path, origin) {
+  const url = new URL(path, origin)
+  if (url.origin !== origin || url.hostname !== '127.0.0.1' || !/^\/local\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(url.pathname)) {
+    throw new Error('Invalid local stream')
+  }
+  const response = await fetch(url, { method: 'HEAD', cache: 'no-store' })
+  const size = Number(response.headers.get('Content-Length'))
+  const type = response.headers.get('Content-Type')
+  if (!response.ok || !Number.isSafeInteger(size) || size <= 0 || !type?.startsWith('audio/')) {
+    throw new Error('Local audio unavailable')
+  }
+  const version = response.headers.get('Last-Modified')
+  return {
+    size, type, version,
+    slice(start, end) {
+      return {
+        async arrayBuffer() {
+          const block = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + (end - 1) }, cache: 'no-store' })
+          if (block.status !== 206 || block.headers.get('Content-Range') !== 'bytes ' + start + '-' + (end - 1) + '/' + size ||
+              block.headers.get('Last-Modified') !== version) {
+            await block.body?.cancel()
+            throw new Error('Local file changed during playback')
+          }
+          return block.arrayBuffer()
+        }
+      }
+    }
   }
 }
 

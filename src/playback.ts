@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Player } from './audio'
+import { readTags } from './metadata'
+import { nextTrack, previousTrack, selectTrack, jumpToQueued } from './queue'
+import { savePosition } from './storage'
+import type { Profile, Track } from './model'
+
+export type UpdateProfile = (changes: Partial<Profile> | ((profile: Profile) => Profile)) => void
+export type AudioSource = File | FileSystemFileHandle | string
+
+type Options = {
+  profile: Profile
+  update: UpdateProfile
+  sources: Map<string, AudioSource>
+  unavailable: (track: Track) => void
+  notify: (message: string) => void
+}
+
+export function usePlayback({ profile, update, sources, unavailable, notify }: Options) {
+  const engine = useRef<Player>(null)
+  const intent = useRef(0)
+  const active = useRef<string | undefined>(undefined)
+  const advancing = useRef(false)
+  const tags = useRef<AbortController>(null)
+  const savedAt = useRef(profile.position)
+  const [cache, setCache] = useState({ bytes: 0, streaming: false })
+  const [position, setPosition] = useState(profile.position)
+  const [playing, setPlaying] = useState(false)
+  const [buffering, setBuffering] = useState(false)
+  const [peaks, setPeaks] = useState<number[]>([])
+  const [cover, setCover] = useState<string>()
+  const [sleepUntil, setSleepUntil] = useState(0)
+  const [clock, setClock] = useState(0)
+  const index = useMemo(() => new Map(profile.tracks.map(track => [track.id, track])), [profile.tracks])
+  const track = profile.current ? index.get(profile.current) : undefined
+  const duration = track?.duration || 0
+
+  useEffect(() => {
+    return () => {
+      intent.current++
+      tags.current?.abort()
+      const player = engine.current
+      if (player && active.current) savePosition(profile.id, active.current, player.audio.currentTime)
+      player?.dispose()
+    }
+  }, [profile.id])
+  useEffect(() => () => { if (cover) URL.revokeObjectURL(cover) }, [cover])
+  useEffect(() => { engine.current?.apply(profile) }, [profile])
+
+  useEffect(() => {
+    if (!sleepUntil) return
+    const countdown = () => {
+      const now = Date.now()
+      setClock(now)
+      if (now >= sleepUntil) {
+        engine.current?.audio.pause()
+        setSleepUntil(0)
+        notify('Sleep timer finished. Playback paused.')
+      }
+    }
+    countdown()
+    const timer = window.setInterval(countdown, 1000)
+    return () => window.clearInterval(timer)
+  }, [sleepUntil])
+
+  function setTimer(minutes: number) {
+    const now = Date.now()
+    setClock(now)
+    setSleepUntil(minutes ? now + minutes * 60_000 : 0)
+  }
+
+  useEffect(() => {
+    // A completed refresh may remove the playing file. Retain the rest of the queue.
+    if (track || !active.current) return
+    intent.current++
+    tags.current?.abort()
+    active.current = undefined
+    advancing.current = false
+    engine.current?.stop()
+    setPosition(0)
+    setPeaks([])
+    setCover(undefined)
+    setPlaying(false)
+    setBuffering(false)
+  }, [track])
+
+  function rememberPosition() {
+    if (!track) return
+    const audio = engine.current?.audio
+    const time = active.current === track.id && audio?.src ? audio.currentTime : position
+    savePosition(profile.id, track.id, time)
+    update({ position: time })
+  }
+
+  function seek(value: number) {
+    const time = Math.min(duration, Math.max(0, value))
+    if (engine.current?.audio.src) engine.current.audio.currentTime = time
+    setPosition(time)
+    if (track) savePosition(profile.id, track.id, time)
+  }
+
+  function bindAudio(audio: HTMLAudioElement) {
+    audio.onended = () => {
+      if (!advancing.current || !audio.ended || !active.current) return
+      advancing.current = false
+      step(1, true)
+    }
+    audio.onplay = () => {
+      advancing.current = true
+      setPlaying(true)
+    }
+    audio.onplaying = () => { setPlaying(true); setBuffering(false) }
+    audio.onwaiting = () => setBuffering(!audio.paused)
+    audio.onpause = () => {
+      if (!audio.paused) return
+      if (!audio.ended) advancing.current = false
+      setPlaying(false)
+      setBuffering(false)
+      if (active.current && audio.src) savePosition(profile.id, active.current, audio.currentTime)
+    }
+    audio.ontimeupdate = () => {
+      if (!active.current || !audio.src) return
+      setPosition(audio.currentTime)
+      if (!audio.paused && engine.current) setPeaks(engine.current.sample())
+      if (active.current && Math.abs(audio.currentTime - savedAt.current) >= 4) {
+        savedAt.current = audio.currentTime
+        savePosition(profile.id, active.current, audio.currentTime)
+      }
+    }
+    audio.onloadedmetadata = () => {
+      const id = active.current
+      if (!id || !Number.isFinite(audio.duration)) return
+      const duration = audio.duration
+      if (index.get(id)?.duration === duration) return
+      update(prev => ({
+        ...prev, tracks: prev.tracks.map(item => item.id === id ? { ...item, duration } : item)
+      }))
+    }
+    audio.onerror = () => {
+      if (!audio.error || !audio.src) return
+      setBuffering(false)
+      const player = engine.current
+      if (player?.stream.streaming) {
+        void player.retryDirect(audio.currentTime).catch(() => notify('Press Play to retry or reconnect the folder.'))
+      } else {
+        setPlaying(false)
+        notify('This track could not be read. Check the share or try another track.')
+      }
+    }
+  }
+  useEffect(() => {
+    if (engine.current) bindAudio(engine.current.audio)
+  })
+
+  function prepare() {
+    if (!engine.current) {
+      engine.current = new Player((bytes, streaming) => setCache({ bytes, streaming }))
+      bindAudio(engine.current.audio)
+    }
+    engine.current.apply(profile)
+    return engine.current
+  }
+
+  async function start(plan: Profile, at = 0, selected?: Track) {
+    const item = selected ?? index.get(plan.current || '')
+    if (!item) return
+    const source = sources.get(item.id)
+    if (!source) {
+      unavailable(item)
+      return
+    }
+    const ticket = ++intent.current
+    try {
+      const player = prepare()
+      void player.context.resume()
+      const data = typeof source === 'string' || source instanceof File ? source : await source.getFile()
+      if (ticket !== intent.current) return
+      tags.current?.abort()
+      const controller = new AbortController()
+      tags.current = controller
+      advancing.current = false
+      active.current = item.id
+      savedAt.current = at
+      setPosition(at)
+      setPeaks([])
+      setCover(undefined)
+      notify('')
+      const { current, history, remaining, requests, playingList } = plan
+      update({ current, history, remaining, requests, playingList, position: at })
+      savePosition(profile.id, item.id, at)
+      await player.load(data, item.id, at)
+      if (ticket !== intent.current) return
+      // Wait until playback has opened the worker stream before sharing it with the tag reader.
+      const tagSource = typeof data === 'string' ? player.audio.src : data
+      void readTags(tagSource, item, controller.signal).then(result => {
+        if (!result || controller.signal.aborted || ticket !== intent.current) return
+        if (result.cover) setCover(URL.createObjectURL(result.cover))
+        const details = result.details
+        if (details.title !== item.title || details.artist !== item.artist || details.album !== item.album) {
+          update(prev => ({
+            ...prev, tracks: prev.tracks.map(t => t.id === item.id ? { ...t, ...details } : t)
+          }))
+        }
+      }).catch(() => {})
+    } catch (err) {
+      if (ticket !== intent.current || (err instanceof DOMException && err.name === 'AbortError')) return
+      setBuffering(false)
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        notify('Press Play to allow audio in this browser.')
+      } else if (err instanceof DOMException && ['NotFoundError', 'NotReadableError', 'SecurityError'].includes(err.name)) {
+        unavailable(item)
+      } else if (!engine.current?.stream.streaming && engine.current?.audio.error) {
+        notify('Could not play ' + item.title + '. Check the file or reconnect its folder.')
+      }
+    }
+  }
+
+  function play(id: string, list: string) {
+    if (id === profile.current && list !== 'queue') return playPause()
+    return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list))
+  }
+
+  function playImported(imported: Profile, first: Track) {
+    return start(selectTrack(imported, first.id, imported.list), 0, first)
+  }
+
+  async function playPause() {
+    const player = engine.current
+    if (player?.audio.src && active.current === profile.current && !player.audio.error) {
+      if (!player.audio.paused) {
+        player.audio.pause()
+        return
+      }
+      try {
+        void player.context.resume()
+        await player.audio.play()
+      } catch {
+        notify('Check the file or reconnect its source.')
+      }
+    } else if (track) await start(profile, position)
+    else step(1)
+  }
+
+  function step(direction: number, ended = false) {
+    const next = direction > 0 ? nextTrack(profile, sources, ended) : previousTrack(profile)
+    if (next) void start(next)
+    else if (ended) {
+      seek(0)
+      if ([...profile.requests, ...profile.remaining].some(id => !sources.has(id))) {
+        notify('Some upcoming tracks are unavailable. Reconnect their folders in Music sources.')
+      }
+    }
+  }
+
+  const controls = useRef({ playPause, step, seek, position })
+  useEffect(() => { controls.current = { playPause, step, seek, position } })
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return
+    const session = navigator.mediaSession
+    const commands: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
+      play: () => { if (engine.current?.audio.paused !== false) void controls.current.playPause() },
+      pause: () => engine.current?.audio.pause(),
+      previoustrack: () => controls.current.step(-1),
+      nexttrack: () => controls.current.step(1),
+      seekbackward: ({ seekOffset }) => controls.current.seek(controls.current.position - (seekOffset || 5)),
+      seekforward: ({ seekOffset }) => controls.current.seek(controls.current.position + (seekOffset || 5)),
+      seekto: ({ seekTime }) => { if (seekTime !== undefined) controls.current.seek(seekTime) }
+    }
+    const bind = (clear: boolean) => {
+      for (const action of Object.keys(commands) as MediaSessionAction[]) {
+        try { session.setActionHandler(action, clear ? null : commands[action]!) } catch { /* Unsupported action. */ }
+      }
+    }
+    bind(false)
+    return () => bind(true)
+  }, [])
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return
+    navigator.mediaSession.playbackState = playing ? 'playing' : track ? 'paused' : 'none'
+    if ('MediaMetadata' in window) {
+      navigator.mediaSession.metadata = track ? new MediaMetadata({
+        title: track.title, artist: track.artist || '', album: track.album || '',
+        artwork: [{ src: cover || new URL('./cover.webp', document.baseURI).href }]
+      }) : null
+    }
+    return () => { navigator.mediaSession.metadata = null }
+  }, [track, cover, playing])
+
+  return {
+    track, index, duration, position, peaks, playing, buffering, cache, cover, engine,
+    seek, play, playPause, playImported, step, rememberPosition,
+    timer: sleepUntil ? Math.max(0, Math.ceil((sleepUntil - clock) / 1000)) : 0, setTimer
+  }
+}

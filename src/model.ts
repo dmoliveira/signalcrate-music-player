@@ -15,6 +15,8 @@ export type Track = {
   source: string
   folder?: string
   duration?: number
+  artist?: string
+  album?: string
 }
 export type Playlist = { id: string; name: string; tracks: string[] }
 export type Profile = {
@@ -43,17 +45,39 @@ export type Profile = {
   includeSubfolders: boolean
   animations: boolean
   themedCursor: boolean
+  compact: boolean
+  rate: number
+  favorites: string[]
+  requests: string[]
+  remaining: string[]
+  history: string[]
+  playingList?: string
 }
 export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 
+export const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2]
+
 export function restoreProfile(profile: Profile): Profile {
+  const ids = new Set(profile.tracks.map(item => item.id))
+  const active = profile.lists.find(list => list.id === profile.list) || profile.lists[0]
+  const current = profile.current && ids.has(profile.current) ? profile.current : undefined
+  const keep = (items?: string[]) => Array.isArray(items) ? items.filter(id => ids.has(id)) : []
+  const requests = [...new Set(keep(profile.requests))]
+  const queued = new Set(requests)
+  const remaining = profile.remaining ?? (current ? active.tracks.slice(active.tracks.indexOf(current) + 1) : [])
   return {
     ...profile,
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
     clearOnChange: profile.clearOnChange !== false,
     includeSubfolders: profile.includeSubfolders !== false,
     animations: profile.animations !== false,
-    themedCursor: profile.themedCursor !== false
+    themedCursor: profile.themedCursor !== false,
+    compact: profile.compact === true,
+    rate: speeds.includes(profile.rate) ? profile.rate : 1,
+    list: active.id, current, position: current && Number.isFinite(profile.position) ? Math.max(0, profile.position) : 0,
+    favorites: [...new Set(keep(profile.favorites))], requests,
+    remaining: [...new Set(keep(remaining))].filter(id => !queued.has(id)),
+    history: keep(profile.history).slice(-100), playingList: profile.playingList || active.id
   }
 }
 export function newProfile(name: string): Profile {
@@ -61,7 +85,8 @@ export function newProfile(name: string): Profile {
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
     cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
-    animations: true, themedCursor: true,
+    animations: true, themedCursor: true, compact: false, rate: 1,
+    favorites: [], requests: [], remaining: [], history: [],
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []
@@ -75,11 +100,11 @@ export function formatTime(value?: number) {
   return (hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes) +
     ':' + String(seconds % 60).padStart(2, '0')
 }
-export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true) {
+export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true, partial = false) {
   const all = new Map(profile.tracks.map(track => [track.id, track]))
   const found = new Set(incoming.map(track => track.id))
   const removed = new Set<string>()
-  if (folder) {
+  if (folder && !partial) {
     for (const track of profile.tracks) {
       // A shallow scan cannot establish that a nested file was removed.
       if (track.folder !== folder || (!recursive && track.path.split('/').length > 2)) continue
@@ -91,8 +116,9 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
   }
   const added: string[] = []
   for (const track of incoming) {
-    if (!all.has(track.id)) added.push(track.id)
-    all.set(track.id, { ...all.get(track.id), ...track })
+    if (all.has(track.id)) continue
+    added.push(track.id)
+    all.set(track.id, track)
   }
   const lists = profile.lists.map(list => {
     const ids = list.tracks.filter(id => !removed.has(id))
@@ -105,7 +131,20 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
     return { ...list, tracks: ids }
   })
   const folders = folder && !profile.folders.includes(folder) ? [...profile.folders, folder] : profile.folders
-  return { ...profile, tracks: [...all.values()], lists, folders }
+  const keep = (ids: string[]) => ids.filter(id => !removed.has(id))
+  const current = profile.current && !removed.has(profile.current) ? profile.current : undefined
+  const remaining = keep(profile.remaining)
+  if (current && profile.playingList === profile.list) {
+    const addedIds = new Set(added)
+    const list = lists.find(item => item.id === profile.list)!
+    for (const id of list.tracks) {
+      if (addedIds.has(id)) remaining.push(id)
+    }
+  }
+  return {
+    ...profile, tracks: [...all.values()], lists, folders, current, position: current ? profile.position : 0,
+    favorites: keep(profile.favorites), history: keep(profile.history), requests: keep(profile.requests), remaining
+  }
 }
 export function moveTrack(ids: string[], from: number, to: number) {
   if (from === to || from < 0 || from >= ids.length || to < 0 || to >= ids.length) return ids

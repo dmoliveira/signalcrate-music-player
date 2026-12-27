@@ -16,13 +16,15 @@ export class Player {
   readonly stream: StreamSession
   private limit = 0
   private clearOnChange = true
-  private file?: File
+  private file?: File | string
   private id = ''
   private peaks = new Float32Array(320)
   private signal = new Float32Array(2048)
+  private previousSample = -1
   constructor(report: (bytes: number, cached: boolean) => void) {
     this.stream = new StreamSession(report)
     this.audio.preload = 'metadata'
+    this.audio.addEventListener('seeking', () => { this.previousSample = -1 })
     this.analyzer.fftSize = 2048
     const source = this.context.createMediaElementSource(this.audio)
     let node: AudioNode = source
@@ -30,6 +32,8 @@ export class Player {
     node.connect(this.gain).connect(this.analyzer).connect(this.context.destination)
   }
   apply(profile: Profile) {
+    if (this.audio.defaultPlaybackRate !== profile.rate) this.audio.defaultPlaybackRate = profile.rate
+    if (this.audio.playbackRate !== profile.rate) this.audio.playbackRate = profile.rate
     const limit = profile.cacheMiB * 1024 * 1024
     if (this.limit !== limit) this.stream.resize(limit)
     this.limit = limit
@@ -47,20 +51,20 @@ export class Player {
     this.stream.close(clear)
     this.file = undefined
     this.peaks.fill(0)
+    this.previousSample = -1
   }
-  load(file: File | string, id: string, position: number) {
+  load(file: File | string, id: string, position: number, direct = false) {
     this.stop(this.clearOnChange)
-    this.file = typeof file === 'string' ? undefined : file
+    this.file = file
     this.id = id
-    this.audio.src = typeof file === 'string' ? file : this.stream.open(file, id, this.limit, this.clearOnChange)
+    this.audio.src = this.stream.open(file, id, this.limit, this.clearOnChange, direct)
     if (position > 0) this.audio.currentTime = position
     return this.audio.play()
   }
   async retryDirect(position: number) {
     if (!this.file || !this.stream.streaming) return false
     const file = this.file
-    this.stream.useDirect()
-    await this.load(file, this.id, position)
+    await this.load(file, this.id, position, true)
     return true
   }
   // Sample only the audio that is already being played. No second file read.
@@ -71,7 +75,11 @@ export class Player {
       let peak = 0
       for (const value of this.signal) peak = Math.max(peak, Math.abs(value))
       const i = Math.min(this.peaks.length - 1, Math.floor(currentTime / duration * this.peaks.length))
-      this.peaks[i] = Math.max(peak, this.peaks[i])
+      // Fill gaps between clock ticks on short tracks, without drawing over a seek.
+      const continuous = this.previousSample >= 0 && currentTime - this.previousSample <= this.audio.playbackRate
+      const from = continuous ? Math.floor(this.previousSample / duration * this.peaks.length) : i
+      for (let j = Math.min(i, from); j <= i; j++) this.peaks[j] = Math.max(peak, this.peaks[j])
+      this.previousSample = currentTime
     }
     return Array.from(this.peaks)
   }

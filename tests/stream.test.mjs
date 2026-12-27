@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AudioCache, blockSize, byteRange, streamResponse } from '../public/stream-cache.js'
+import { AudioCache, blockSize, byteRange, localAudio, streamResponse } from '../public/stream-cache.js'
 import { restoreProfile, newProfile } from '../src/model.ts'
 
 test('profile settings migrate without losing music or preferences', () => {
@@ -75,4 +75,35 @@ test('retained chunks never exceed the configured maximum across tracks', async 
   }
   cache.clear()
   assert.equal(cache.bytes, 0)
+})
+test('concurrent playback and tag requests share the same in-flight block', async () => {
+  const data = new Blob([new Uint8Array(blockSize)])
+  const cache = new AudioCache(blockSize)
+  let reads = 0
+  const file = { slice(start, end) {
+    reads++
+    return data.slice(start, end)
+  }}
+  const read = () => cache.read(file, 'shared', 0, blockSize, () => true)
+  await Promise.all([read(), read()])
+  assert.equal(reads, 1)
+  assert.equal(cache.bytes, blockSize)
+})
+
+test('the launcher cache accepts only local music ranges, and rejects a changed file', async t => {
+  const path = '/local/' + crypto.randomUUID() + '/' + crypto.randomUUID()
+  const origin = 'http://127.0.0.1:4187'
+  const headers = { 'Content-Length': '16', 'Content-Type': 'audio/mpeg', 'Last-Modified': 'Mon, 12 Oct 2026 12:00:00 GMT' }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.href, origin + path)
+    if (options.method === 'HEAD') return new Response(null, { headers })
+    assert.equal(options.headers.Range, 'bytes=2-4')
+    return new Response(new Uint8Array(3), { status: 206, headers: { ...headers, 'Content-Range': 'bytes 2-4/16' } })
+  })
+  await assert.rejects(localAudio('https://example.test' + path, origin), /Invalid local stream/)
+  await assert.rejects(localAudio('/library', origin), /Invalid local stream/)
+  const file = await localAudio(path, origin)
+  assert.equal((await file.slice(2, 5).arrayBuffer()).byteLength, 3)
+  headers['Last-Modified'] = 'Thu, 15 Oct 2026 12:00:00 GMT'
+  await assert.rejects(file.slice(2, 5).arrayBuffer(), /changed/)
 })

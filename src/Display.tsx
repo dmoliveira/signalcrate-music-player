@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { bands, formatTime, presets, type Profile } from './model'
 import { Minus, Plus, SlidersVertical } from 'lucide-react'
 
@@ -16,6 +16,14 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
     const bars = element.closest('.deck')?.querySelectorAll<HTMLElement>('.logo-bars i')
     const accent = getComputedStyle(element).getPropertyValue('--accent')
     const active = () => !!analyzer && motion && !reduced.matches
+    const columns = 24
+    const peaks = new Float32Array(columns)
+    const levels = new Float32Array(columns)
+    const binSize = analyzer ? analyzer.context.sampleRate / analyzer.fftSize : 24
+    // Logarithmic bands keep both bass and treble visible on the small display.
+    const edges = Array.from({ length: columns + 1 }, (_, i) =>
+      Math.max(1, Math.round(32 * (16000 / 32) ** (i / columns) / binSize)))
+    let last = 0
     function draw() {
       const width = element.clientWidth
       const height = element.clientHeight
@@ -28,8 +36,18 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       context.clearRect(0, 0, width, height)
       if (active()) {
         analyzer!.getByteFrequencyData(data)
+        const now = performance.now()
+        const elapsed = Math.min(0.1, (now - last) / 1000)
+        last = now
+        for (let i = 0; i < columns; i++) {
+          const end = Math.max(edges[i] + 1, edges[i + 1])
+          let value = 0
+          for (let k = edges[i]; k < end && k < data.length; k++) value = Math.max(value, data[k])
+          levels[i] = Math.max(value / 255, levels[i] - elapsed * 2.5)
+          peaks[i] = Math.max(levels[i], peaks[i] - elapsed * 0.8)
+        }
         bars?.forEach((bar, i) => {
-          const amplitude = data[2 + 6 * i] / 255
+          const amplitude = Math.max(...levels.subarray(i * 5, i * 5 + 5))
           bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
         })
       }
@@ -49,21 +67,30 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
         }
         context.globalAlpha = 1
       } else {
-        const columns = 24
         context.fillStyle = accent
+        const size = width / columns
+        const ticks = Math.floor(height / 5)
         for (let i = 0; i < columns; i++) {
-          const level = data[Math.floor(2 + 1.24 ** i)] / 255
-          const bars = Math.max(1, Math.round(level * height / 5))
-          for (let j = 0; j < bars; j++) {
-            context.fillRect(i * width / columns, height - 5 * (j + 1), width / columns - 2, 3)
+          const lit = Math.max(1, Math.round(levels[i] * ticks))
+          const peak = Math.round(peaks[i] * ticks)
+          for (let j = 0; j < lit; j++) {
+            context.globalAlpha = 0.45 + 0.55 * j / ticks
+            context.fillRect(i * size, height - 5 * (j + 1), size - 2, 3)
+          }
+          if (peak > lit) {
+            context.globalAlpha = 1
+            context.fillRect(i * size, height - 5 * peak, size - 2, 2)
           }
         }
+        context.globalAlpha = 1
       }
       if (active()) frame = requestAnimationFrame(draw)
     }
     function refresh() {
       cancelAnimationFrame(frame)
       data.fill(0)
+      levels.fill(0)
+      peaks.fill(0)
       bars?.forEach(bar => bar.style.removeProperty('--level'))
       draw()
     }
@@ -80,24 +107,66 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
   return <canvas className="meter" ref={canvas} aria-hidden="true" />
 }
 
-export function Timeline({ peaks, position, duration, seek }: {
+export function Timeline({ peaks, position, duration, seek, skin }: {
+  skin: Profile['skin']
   peaks: number[]; position: number; duration: number; seek: (value: number) => void
 }) {
-  const progress = duration ? Math.min(1, position / duration) * 100 : 0
-  return <div className="timeline">
-    <div className="wave" aria-hidden="true">
-      {peaks.map((peak, i) => <i key={i} style={{
-        height: Math.max(5, Math.sqrt(peak) * 100) + '%',
-        background: i / peaks.length * 100 < progress ? 'var(--accent)' : 'var(--quiet)'
-      }} />)}
-    </div>
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [preview, setPreview] = useState<number>()
+  const progress = duration ? Math.min(1, position / duration) : 0
+  useEffect(() => {
+    const element = canvas.current!
+    const ctx = element.getContext('2d')!
+    const colors = getComputedStyle(element)
+    const accent = colors.getPropertyValue('--accent')
+    const quiet = colors.getPropertyValue('--quiet')
+    function draw() {
+      const { clientWidth: width, clientHeight: height } = element
+      const scale = devicePixelRatio
+      if (element.width !== Math.round(width * scale) || element.height !== Math.round(height * scale)) {
+        element.width = Math.round(width * scale)
+        element.height = Math.round(height * scale)
+      }
+      ctx.setTransform(scale, 0, 0, scale, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      ctx.fillStyle = quiet
+      ctx.fillRect(0, height / 2 - 1, width, 2)
+      ctx.fillStyle = accent
+      ctx.fillRect(0, height / 2 - 1, width * progress, 2)
+      const count = Math.min(peaks.length, Math.floor(width / 2))
+      for (let i = 0; i < count; i++) {
+        const start = Math.floor(i * peaks.length / count)
+        const end = Math.floor((i + 1) * peaks.length / count)
+        let peak = 0
+        for (let j = start; j < end; j++) peak = Math.max(peak, peaks[j])
+        if (!peak) continue
+        const h = Math.min(height, Math.max(3, Math.sqrt(peak) * height))
+        ctx.fillStyle = i / count < progress ? accent : quiet
+        ctx.fillRect(i * width / count, (height - h) / 2, width / count - 1, h)
+      }
+    }
+    draw()
+    const resize = new ResizeObserver(draw)
+    resize.observe(element)
+    return () => resize.disconnect()
+  }, [peaks, progress, skin])
+  return <div className="timeline" onPointerMove={event => {
+    if (!duration || event.pointerType === 'touch') return
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    setPreview(Math.min(1, Math.max(0, (event.clientX - left) / width)))
+  }} onPointerLeave={() => setPreview(undefined)}>
+    <canvas ref={canvas} className="wave" aria-hidden="true" />
     <input type="range" aria-label="Seek" aria-valuetext={formatTime(position)} min={0} max={duration || 1}
       step="0.1" value={position} disabled={!duration} onChange={event => seek(event.target.valueAsNumber)} />
-    {duration > 0 && <i className="playhead" style={{ left: progress + '%' }} />}
+    {duration > 0 && <i className="playhead" style={{ left: progress * 100 + '%' }} />}
+    {duration > 0 && preview !== undefined && <span className="seek-tip" aria-hidden="true"
+      style={{ left: preview * 100 + '%' }}>{formatTime(preview * duration)}</span>}
   </div>
 }
 
-export function Equalizer({ profile, update }: { profile: Profile; update: (changes: Partial<Profile>) => void }) {
+export const Equalizer = memo(function Equalizer({ profile, update }: {
+  profile: Profile; update: (changes: Partial<Profile>) => void
+}) {
   const [expanded, expand] = useState(false)
   const values = [profile.preamp, ...profile.gains]
   const set = (index: number, value: number) => {
@@ -154,4 +223,4 @@ export function Equalizer({ profile, update }: { profile: Profile; update: (chan
       })}
     </div>
   </section>
-}
+})

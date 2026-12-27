@@ -12,31 +12,18 @@
   main[data-cursor="true"] li[draggable="true"] .row:active { cursor: grabbing }
 }
 
-.brand { position: relative }
-.brand-art {
-  position: absolute; display: block; left: 0; width: 100%;
-  aspect-ratio: 3; top: 50%; transform: translateY(-50%);
-}
-.brand-art img { display: block; width: 100%; height: 100%; object-fit: contain }
+header .brand { display: flex; align-items: center }
 .logo-bars {
-  position: absolute; left: 3.1%; top: 36%; height: 17%; width: 6.9%;
-  display: flex; justify-content: space-between; align-items: end;
-  background: #030304; padding: .25% .15%;
+  width: 34px; height: 29px; display: flex; justify-content: space-between; align-items: end;
 }
 .logo-bars i {
-  display: block; width: 12.5%; border-radius: 12px;
+  display: block; width: 13%; border-radius: 12px;
   background: var(--accent); transform-origin: bottom; height: 100%;
 }
 .logo-bars i:nth-child(1) { height: 42% }
 .logo-bars i:nth-child(2) { height: 61% }
 .logo-bars i:nth-child(3) { height: 79% }
 .logo-bars i:nth-child(5) { height: 76% }
-header::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(115deg, transparent 42%, #ffffff1f 50%, transparent 58%);
-  transform: translateX(-110%);
-}
-header > button { z-index: 1 }
 .tape { position: relative; transform-origin: center }
 .reel {
   position: absolute; top: 44.53%; left: 20.31%; width: 17.19%; aspect-ratio: 1;
@@ -56,9 +43,8 @@ header > button { z-index: 1 }
   border-radius: 8px; color: var(--text); font-size: 14px; font-weight: 550;
 }
 .local-option svg { flex-shrink: 0; color: var(--accent); width: 19px }
-@media (max-width: 580px) {
-  .brand { height: calc((100vw - 20px) / 3 + 28px) }
-  .brand-art { top: auto; bottom: 0; transform: none }
+@media (max-width: 620px) {
+  .logo-bars { width: 26px; height: 23px }
 }
 @media (prefers-reduced-motion: no-preference) {
   main[data-motion="true"] .logo-bars i {
@@ -72,7 +58,8 @@ header > button { z-index: 1 }
   main[data-motion="true"] .on-air .logo-bars i {
     animation: none; transform: scaleY(var(--level, 1)); transition: transform 80ms linear;
   }
-  main[data-motion="true"] header::after { animation: shine 10s ease-in-out infinite }
+  main[data-motion="true"] .art img { transition: transform .35s ease-out }
+  main[data-motion="true"] .art:hover img { transform: scale(1.035) }
   main[data-motion="true"] .tape.idle { animation: float 4.5s ease-in-out infinite }
   main[data-motion="true"] .tape.paused { animation: settle .35s ease-out }
   main[data-motion="true"] .tape.buffering { animation: buffering 1.1s ease-in-out infinite alternate }
@@ -89,7 +76,6 @@ header > button { z-index: 1 }
   }
   main[data-motion="true"] .on-air .playhead { transition: left .16s linear }
   main[data-motion="true"] .timeline:focus-within .playhead { transition: none }
-  main[data-motion="true"] .wave i { transition: height .16s ease-out, background-color .16s }
   main[data-motion="true"] .index svg { animation: level 1.2s ease-in-out infinite alternate }
   main[data-motion="true"] .toggle span { transition: transform .18s ease-out }
   main[data-motion="true"] .toggle[aria-checked="true"] { justify-content: start }
@@ -104,7 +90,6 @@ header > button { z-index: 1 }
   main[data-motion="true"] .active { transition: background-color .2s, color .2s }
 }
 @keyframes logo-idle { from { transform: scaleY(.65) } to { transform: scaleY(1) } }
-@keyframes shine { 0%, 72% { transform: translateX(-110%) } 90%, 100% { transform: translateX(110%) } }
 @keyframes spin { to { transform: rotate(360deg) } }
 @keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
 @keyframes buffering { to { filter: brightness(1.25); transform: scale(.96) } }

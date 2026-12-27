@@ -29,13 +29,21 @@ export function collect(files: File[], folder?: string, recursive = true) {
 
 export async function scan(root: Folder, recursive = true) {
   const tracks: Track[] = []
+  let skipped = 0
   const handles = new Map<string, FileSystemFileHandle>()
   async function walk(dir: Folder, relative: string) {
     for await (const item of dir.values()) {
       if (item.name.startsWith('.')) continue
       const path = relative + item.name
       if (item.kind === 'directory') {
-        if (recursive) await walk(item as Folder, path + '/')
+        if (recursive) {
+          try {
+            await walk(item as Folder, path + '/')
+          } catch {
+            // A dead share or unreadable subdirectory must not erase existing tracks.
+            skipped++
+          }
+        }
       } else if (supported.test(item.name)) {
         const track = describe(path, root.name)
         tracks.push(track)
@@ -45,13 +53,14 @@ export async function scan(root: Folder, recursive = true) {
   }
   await walk(root, root.name + '/')
   tracks.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
-  return { tracks, handles }
+  return { tracks, handles, skipped }
 }
 
 // A dropped Finder folder can be readable even when a browser's folder picker is disabled.
 // Only request file references. Reading the audio is deferred until playback.
 export async function scanDropped(root: FileSystemDirectoryEntry, recursive = true) {
   const tracks: Track[] = []
+  let skipped = 0
   const handles = new Map<string, File>()
   async function walk(dir: FileSystemDirectoryEntry, relative: string) {
     const reader = dir.createReader()
@@ -63,26 +72,41 @@ export async function scanDropped(root: FileSystemDirectoryEntry, recursive = tr
         if (item.name.startsWith('.')) continue
         const path = relative + item.name
         if (item.isDirectory && recursive) {
-          await walk(item as FileSystemDirectoryEntry, path + '/')
+          try {
+            await walk(item as FileSystemDirectoryEntry, path + '/')
+          } catch {
+            skipped++
+          }
         } else if (item.isFile && supported.test(item.name)) {
           const track = describe(path, root.name)
-          const file = await new Promise<File>((resolve, reject) => (item as FileSystemFileEntry).file(resolve, reject))
-          tracks.push(track)
-          handles.set(track.id, file)
+          try {
+            const file = await new Promise<File>((resolve, reject) => (item as FileSystemFileEntry).file(resolve, reject))
+            tracks.push(track)
+            handles.set(track.id, file)
+          } catch {
+            skipped++
+          }
         }
       }
     }
   }
   await walk(root, root.name + '/')
   tracks.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
-  return { tracks, handles }
+  return { tracks, handles, skipped }
 }
 
-function openStore() {
+export function openStore() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('signalcrate', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('folders')
-    request.onsuccess = () => resolve(request.result)
+    const request = indexedDB.open('signalcrate', 2)
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('folders')) request.result.createObjectStore('folders')
+      if (!request.result.objectStoreNames.contains('profiles')) request.result.createObjectStore('profiles')
+    }
+    request.onblocked = () => reject(new Error('Another page is using the old library'))
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close()
+      resolve(request.result)
+    }
     request.onerror = () => reject(request.error)
   })
 }

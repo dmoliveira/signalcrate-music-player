@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mergeTracks, newProfile, restoreProfile } from '../src/model.ts'
+import {
+  addToPlaylist, enqueue, jumpToQueued, nextTrack, previousTrack, selectTrack, toggleFavorite,
+  toggleShuffle, updateList
+} from '../src/queue.ts'
+
+const songs = ['a', 'b', 'c', 'd']
+const available = new Set(songs)
+function playlist() {
+  const items = songs.map(id => ({ id, title: id, path: 'NAS/' + id + '.mp3', folder: 'NAS', source: 'NAS' }))
+  return mergeTracks(newProfile('Listener'), items, 'NAS')
+}
+
+test('play next takes priority, moving a queued song does not duplicate it, and Previous can be undone', () => {
+  let p = playlist()
+  p = selectTrack(p, 'a', p.list)
+  p = enqueue(enqueue(p, 'c', true), 'c', true)
+  p = enqueue(p, 'b', false)
+  assert.deepEqual(p.requests, ['c'])
+  assert.deepEqual(p.remaining, ['d', 'b'])
+  p = nextTrack(p, available, true)
+  assert.equal(p.current, 'c')
+  p = previousTrack(p)
+  assert.equal(p.current, 'a')
+  assert.equal(nextTrack(p, available).current, 'c')
+  assert.equal(jumpToQueued(p, 'b').remaining.length, 0)
+})
+
+test('automatic advance skips offline tracks and stops if the entire source is missing', () => {
+  const list = playlist()
+  const p = selectTrack(list, 'a', list.list)
+  assert.equal(nextTrack(p, new Set(['d']), true).current, 'd')
+  assert.equal(nextTrack(p, new Set(['d'])).current, 'b')
+  assert.equal(nextTrack({ ...p, repeat: 'One' }, available, true).current, 'a')
+  assert.equal(nextTrack({ ...p, repeat: 'All' }, new Set(), true), undefined)
+  const last = selectTrack(list, 'd', list.list)
+  assert.equal(nextTrack(last, available, true), undefined)
+  assert.equal(nextTrack({ ...last, repeat: 'All' }, available, true).current, 'a')
+})
+
+test('shuffle plays each song once, keeps priority requests and updates the queue on edits', () => {
+  let p = playlist()
+  p = selectTrack(p, 'a', p.list)
+  p = toggleShuffle(enqueue(p, 'd', true))
+  assert.deepEqual(p.requests, ['d'])
+  assert.deepEqual([...p.remaining].sort(), ['b', 'c'])
+  assert.equal(nextTrack(p, available).current, 'd')
+  p = toggleShuffle(p)
+  p = updateList(p, ['a', 'c', 'd'])
+  assert.deepEqual(p.remaining, ['c'])
+})
+
+test('favorites and copying a song between playlists leave the playing source intact', () => {
+  let p = playlist()
+  p = selectTrack(p, 'a', p.list)
+  p.lists.push({ id: 'new', name: 'New list', tracks: [] })
+  p = toggleFavorite(p, 'b')
+  p = addToPlaylist(addToPlaylist(p, 'new', 'b'), 'new', 'b')
+  assert.deepEqual(p.lists[1].tracks, ['b'])
+  assert.deepEqual(p.remaining, ['b', 'c', 'd'])
+  assert.equal(p.current, 'a')
+  p = selectTrack(p, 'b', 'favorites')
+  assert.deepEqual(p.remaining, [])
+  assert.deepEqual(toggleFavorite(p, 'b').favorites, [])
+})
+
+test('legacy profiles resume a playlist in order and keep saved settings', () => {
+  const p = playlist()
+  p.current = 'b'
+  p.position = 14
+  p.skin = 'Ultraviolet'
+  delete p.remaining
+  delete p.requests
+  delete p.history
+  delete p.favorites
+  delete p.rate
+  const restored = restoreProfile(p)
+  assert.deepEqual(restored.remaining, ['c', 'd'])
+  assert.equal(restored.position, 14)
+  assert.equal(restored.rate, 1)
+  assert.equal(restored.skin, 'Ultraviolet')
+  assert.deepEqual(restored.requests, [])
+})

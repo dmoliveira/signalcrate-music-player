@@ -1,3 +1,13 @@
+# SignalCrate v0.4.0
+
+- 🎨 A redesigned player brings cover art, an animated wordmark, a peak-hold spectrum and a seek preview to all three skins. Compact mode keeps the essentials on screen.
+- 🎧 Open a track’s menu to play it next, add it to the end of the queue or add it to another playlist. Save favorites and search by artist, album, title or file path.
+- ⏱️ Adjust playback speed, set a sleep timer and use supported media keys. The player reads embedded artwork and tags as you listen.
+- 📂 The Mac launcher rescans the mounted folder on refresh. An unreadable subfolder keeps its playlist entries while accessible folders update. The launcher also supports the adjustable memory cache when the browser provides a service worker.
+- ⚡ Large playlists render only the visible rows and a small surrounding buffer. Existing browser profiles migrate automatically, including their playback positions.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.4.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.3.0
 
 - 🎛️ The logo responds to the audio, the cassette reels turn during playback, and the controls animate when used.

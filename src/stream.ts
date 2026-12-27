@@ -10,7 +10,6 @@ export class StreamSession {
   private token?: string
   private worker?: ServiceWorker
   private url?: string
-  private direct = false
   constructor(private report: (bytes: number, cached: boolean) => void) {
     navigator.serviceWorker?.addEventListener('message', this.message)
     window.addEventListener('pagehide', this.dispose)
@@ -20,26 +19,24 @@ export class StreamSession {
       this.report(event.data.bytes, true)
     }
   }
-  open(file: File, track: string, limit: number, clear: boolean) {
+  open(file: File | string, track: string, limit: number, clear: boolean, direct: boolean) {
     const controller = navigator.serviceWorker?.controller
-    if (!this.direct && controller?.scriptURL === script.href) {
+    if (!direct && controller?.scriptURL === script.href) {
       this.token = crypto.randomUUID()
       this.worker = controller
-      const id = JSON.stringify([track, file.size, file.lastModified])
+      const id = typeof file === 'string' ? file : JSON.stringify([track, file.size, file.lastModified])
       try {
         controller.postMessage({ action: 'open', token: this.token, file, id, limit, clear })
         return new URL('./stream/' + this.token, script).href
       } catch {
-        this.disposeWorker()
+        // Some browsers cannot transfer file references to the worker.
       }
     }
+    this.disposeWorker()
     this.report(0, false)
+    if (typeof file === 'string') return file
     this.url = URL.createObjectURL(file)
     return this.url
-  }
-  useDirect() {
-    this.direct = true
-    this.disposeWorker()
   }
   get streaming() { return !!this.worker && !this.url }
   resize(limit: number) {
@@ -53,7 +50,7 @@ export class StreamSession {
     this.worker?.postMessage({ action: 'close', token: this.token, clear })
     if (this.url) URL.revokeObjectURL(this.url)
     this.url = undefined
-    if (clear) this.report(0, this.streaming)
+    if (clear) this.report(0, false)
   }
   private disposeWorker() {
     this.worker?.postMessage({ action: 'dispose', token: this.token })
