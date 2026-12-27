@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { bands, formatTime, presets, type Profile } from './model'
 import { Minus, Plus, SlidersVertical } from 'lucide-react'
 
-export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: boolean }) {
+export function Meter({ analyzer, ribbon, motion, skin }: {
+  analyzer?: AnalyserNode; ribbon: boolean; motion: boolean; skin: Profile['skin']
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const element = canvas.current!
@@ -11,6 +13,9 @@ export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: b
     const signal = new Uint8Array(analyzer?.fftSize ?? 2048)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
+    const bars = element.closest('.deck')?.querySelectorAll<HTMLElement>('.logo-bars i')
+    const accent = getComputedStyle(element).getPropertyValue('--accent')
+    const active = () => !!analyzer && motion && !reduced.matches
     function draw() {
       const width = element.clientWidth
       const height = element.clientHeight
@@ -21,17 +26,21 @@ export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: b
       }
       context.setTransform(scale, 0, 0, scale, 0, 0)
       context.clearRect(0, 0, width, height)
-      const colors = getComputedStyle(element)
-      const accent = colors.getPropertyValue('--accent')
-      analyzer?.getByteFrequencyData(data)
+      if (active()) {
+        analyzer!.getByteFrequencyData(data)
+        bars?.forEach((bar, i) => {
+          const amplitude = data[2 + 6 * i] / 255
+          bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
+        })
+      }
       if (ribbon) {
-        analyzer?.getByteTimeDomainData(signal)
+        if (active()) analyzer!.getByteTimeDomainData(signal)
         for (let line = 0; line < 12; line++) {
           context.beginPath()
           for (let i = 0; i < 160; i++) {
             const x = i * width / 159
-            const sample = analyzer && !reduced.matches ? signal[i * 9] / 128 - 1 : 0
-            const y = height / 2 + sample * height * 0.38 + Math.sin(i / 20 + line * 0.18) * (line + 1)
+            const sample = active() ? signal[i * 9] / 128 - 1 : 0
+            const y = height / 2 + sample * height * 0.38 + Math.sin(i / 20 + line * 0.18 + (active() ? performance.now() / 540 : 0)) * (line + 1)
             context.lineTo(x, y)
           }
           context.strokeStyle = line < 6 ? accent : '#72efe8'
@@ -50,19 +59,24 @@ export function Meter({ analyzer, ribbon }: { analyzer?: AnalyserNode; ribbon: b
           }
         }
       }
-      if (analyzer && !reduced.matches) frame = requestAnimationFrame(draw)
+      if (active()) frame = requestAnimationFrame(draw)
     }
-    draw()
-    const resize = new ResizeObserver(drawOnce)
-    function drawOnce() {
-      if (!analyzer || reduced.matches) draw()
+    function refresh() {
+      cancelAnimationFrame(frame)
+      data.fill(0)
+      bars?.forEach(bar => bar.style.removeProperty('--level'))
+      draw()
     }
+    refresh()
+    reduced.addEventListener('change', refresh)
+    const resize = new ResizeObserver(refresh)
     resize.observe(element)
     return () => {
       cancelAnimationFrame(frame)
+      reduced.removeEventListener('change', refresh)
       resize.disconnect()
     }
-  }, [analyzer, ribbon])
+  }, [analyzer, ribbon, motion, skin])
   return <canvas className="meter" ref={canvas} aria-hidden="true" />
 }
 

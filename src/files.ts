@@ -11,7 +11,7 @@ export const folderPicker = (globalThis as typeof globalThis & {
 }).showDirectoryPicker?.bind(globalThis)
 
 const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
-function describe(path: string, folder?: string, file?: File): Track {
+export function describe(path: string, folder?: string, file?: File): Track {
   const name = path.split('/').pop()!
   const id = JSON.stringify([folder || '', path, folder ? 0 : file?.size, folder ? 0 : file?.lastModified])
   return { id, path, source: folder || 'Local files', folder, title: name.replace(supported, '') }

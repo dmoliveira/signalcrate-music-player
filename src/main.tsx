@@ -6,13 +6,19 @@ import {
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, Waves, X
 } from 'lucide-react'
 import { Player } from './audio'
+import { usePointer } from './cursor'
 import { registerStreams } from './stream'
 import { Equalizer, Meter, Timeline } from './Display'
-import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
+import { collect, describe, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { cacheSizes, restoreProfile, formatTime, mergeTracks, moveTrack, newProfile, skins, type Profile, type Track } from './model'
+import { version } from '../package.json'
 import './style.css'
+import './motion.css'
 
-registerStreams()
+const local = location.hostname === '127.0.0.1' && location.hash.match(/^#local=([a-f0-9-]{36})$/)
+const libraryUrl = local ? '/local/' + local[1] + '/library' : undefined
+const release = 'https://github.com/dmoliveira/signalcrate-music-player'
+if (!local) registerStreams()
 
 const storageKey = 'signalcrate-music-player:profiles:v1'
 type Library = { active: string; profiles: Profile[] }
@@ -52,7 +58,8 @@ function App() {
     const profile = newProfile(name)
     setLibrary(prev => ({ active: profile.id, profiles: [...prev.profiles, profile] }))
   }
-  return <main data-skin={active.skin}>
+  const cursors = usePointer(active.skin, active.themedCursor)
+  return <main style={cursors} data-skin={active.skin} data-motion={active.animations} data-cursor={active.themedCursor}>
     <Deck key={active.id} profile={active} update={update} profiles={library.profiles}
       select={id => setLibrary(prev => ({ ...prev, active: id }))} create={create} error={error} />
   </main>
@@ -71,6 +78,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   const [notice, setNotice] = useState('')
   const [cache, setCache] = useState({ bytes: 0, streaming: false })
   const [buffering, setBuffering] = useState(false)
+  const [localName, setLocalName] = useState('')
   const [busy, setBusy] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(p.position)
@@ -79,7 +87,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   const [available, setAvailable] = useState(new Set<string>())
   const [saved, setSaved] = useState(new Set<string>())
   const player = useRef<Player>(null)
-  const files = useRef(new Map<string, File | FileSystemFileHandle>())
+  const files = useRef(new Map<string, File | FileSystemFileHandle | string>())
   const folders = useRef(new Map<string, Folder>())
   const fileInput = useRef<HTMLInputElement>(null)
   const directoryInput = useRef<HTMLInputElement>(null)
@@ -96,6 +104,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
 
   useEffect(() => {
     let mounted = true
+    if (libraryUrl) void openLocalLibrary()
     for (const name of p.folders) {
       void getFolder(p.id, name).then(async handle => {
         if (!mounted || !handle) return
@@ -184,7 +193,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       const engine = startEngine()
       // Keep play() in the click handler for browsers with strict media activation rules.
       void engine.context.resume()
-      const data = file instanceof File ? file : await file.getFile()
+      const data = typeof file === 'string' || file instanceof File ? file : await file.getFile()
       if (ticket !== intent.current) return
       if (remember && track && track.id !== item.id) setHistory(prev => [...prev.slice(-99), track.id])
       current.current = item.id
@@ -280,7 +289,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     setModal(undefined)
     if (!p.current && !list.tracks.length) void play(entries[0].track)
   }
-  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, File | FileSystemFileHandle> }) {
+  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, File | FileSystemFileHandle | string> }) {
     if (!result.tracks.length) {
       setNotice(p.includeSubfolders
         ? 'No supported audio files found. Your playlist is unchanged.'
@@ -293,6 +302,24 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     setModal(undefined)
     setNotice('')
     return true
+  }
+  async function openLocalLibrary() {
+    if (!libraryUrl) return
+    setBusy(true)
+    try {
+      const response = await fetch(libraryUrl + '?recursive=' + p.includeSubfolders)
+      if (!response.ok) throw new Error('Folder unavailable')
+      const { folder, items } = await response.json() as { folder: string; items: { name: string; url: string }[] }
+      const handles = new Map<string, string>()
+      const tracks = items.map(item => {
+        const track = describe(folder + '/' + item.name, folder)
+        handles.set(track.id, item.url)
+        return track
+      }).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+      if (addFolder(folder, { tracks, handles })) setLocalName(folder)
+    } catch {
+      setNotice('The local player cannot reach the folder. Check the mounted share and reopen SignalCrate.command.')
+    } finally { setBusy(false) }
   }
   async function dropMusic(data: DataTransfer) {
     if (busy) return
@@ -317,6 +344,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     } finally { setBusy(false) }
   }
   async function importFolder(name?: string) {
+    if (libraryUrl && name === localName) return openLocalLibrary()
     if (!folderPicker || (name && !folders.current.has(name))) {
       directoryInput.current?.click()
       return
@@ -397,17 +425,26 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   }}>
     <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
     <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
-    <header>
-      <h1 className="brand"><img src="./banner.webp" alt="SignalCrate" /></h1>
+    <header className={playing ? 'on-air' : ''}>
+      <h1 className="brand">
+        <span className="brand-art">
+          <img src="./banner.webp" alt="SignalCrate" />
+          <span aria-hidden="true" className="logo-bars">
+            <i /><i /><i /><i /><i />
+          </span>
+        </span>
+      </h1>
       <button className="profile" onClick={() => setModal('profiles')}><UserRound /><span>{p.name}</span><ChevronDown /></button>
       <button title="Help" aria-label="Help" onClick={() => setModal('help')}><CircleHelp /></button>
     </header>
-    <section className="panel player" aria-label="Player">
+    <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Player">
       <div className={'screen' + (p.ribbon ? ' ribbon' : '')}>
         <button className="visual" aria-label="Switch visualizer" title="Switch visualizer" onClick={() => update({ ribbon: !p.ribbon })}>
           <span aria-hidden="true" className={'tape ' + (!track ? 'idle' : buffering ? 'buffering' : playing ? 'playing' : 'paused')}
-            style={{ backgroundImage: 'url(./tape-states.webp)' }} />
-          <Meter analyzer={player.current?.analyzer} ribbon={p.ribbon} />
+            style={{ backgroundImage: 'url(./tape-states.webp)' }}>
+            <i className="reel left" /><i className="reel right" />
+          </span>
+          <Meter analyzer={playing ? player.current?.analyzer : undefined} ribbon={p.ribbon} motion={p.animations} skin={p.skin} />
         </button>
         <div className="track-info">
           <div className="track-top"><strong>{track?.title || 'Choose your music'}</strong>
@@ -486,6 +523,11 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         <HardDrive />{p.cacheMiB ? (cache.bytes / 1048576).toFixed(1) + ' / ' + p.cacheMiB + ' MiB' : 'Cache off'}
       </button>
     </footer>
+    <div className="credits">
+      <span>v{version}</span>
+      <a href="https://dmoliveira.github.io/my-cv-public/cv/human/" target="_blank" rel="noreferrer">by DMZ</a>
+      <a href={release} target="_blank" rel="noreferrer">GitHub</a>
+    </div>
     {modal && <Dialog title={{ profiles: 'Profiles', skins: 'Skins', sources: 'Music sources', help: 'Using SignalCrate', playlist: 'New playlist', cache: 'Playback cache' }[modal]} close={() => setModal(undefined)}>
       {modal === 'profiles' && <>
         <p>Each profile has its own playlists and settings in this browser.</p>
@@ -500,10 +542,17 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         {skins.map(skin => <button className="choice" key={skin} aria-pressed={skin === p.skin} onClick={() => update({ skin, ribbon: skin === 'Ultraviolet' })}>
           <i className={'swatch ' + skin} />{skin}
         </button>)}
+        <label className="cache-setting">Animations
+          <input type="checkbox" checked={p.animations} onChange={event => update({ animations: event.target.checked })} />
+        </label>
+        <label className="cache-setting">Themed cursor
+          <input type="checkbox" checked={p.themedCursor} onChange={event => update({ themedCursor: event.target.checked })} />
+        </label>
         <button className="outline" onClick={() => setModal(undefined)}>Done</button>
       </>}
       {modal === 'cache' && <>
         <p>Recently read audio stays in memory for this tab. Your browser and operating system manage their own playback buffers.</p>
+        {libraryUrl && <p>The local launcher streams directly from the mounted folder. Its streams use the browser’s playback buffer.</p>}
         <div className="cache-used"><strong>{(cache.bytes / 1048576).toFixed(2)} MiB</strong>
           <span>{cache.streaming ? 'In memory' : player.current?.audio.src ? 'Direct file playback' : 'No active stream'}</span>
         </div>
@@ -521,9 +570,14 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       </>}
       {modal === 'sources' && <>
         <p>Select the parent folder on your mounted SMB share. If Open is disabled, cancel the picker and drag the folder from Finder onto the player.</p>
+        {libraryUrl ? <button className="choice" disabled={busy} onClick={() => void openLocalLibrary()}>
+          <RefreshCw />Refresh local folder
+        </button> : <a className="local-option" href={release + '/releases/latest/download/SignalCrate-Mac.zip'}>
+          <HardDrive />Browser blocks the share? Download the Mac launcher
+        </a>}
         {subfolders}
         <p>Applies to new imports and refreshes. Existing playlist entries stay in place.</p>
-        {p.folders.map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
+        {p.folders.filter(name => name !== localName).map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
           <RefreshCw />{name}<span>{saved.has(name) ? 'Refresh' : 'Reconnect'}</span>
         </button>)}
         {folderPicker && <button className="choice" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Open read-only folder</button>}
@@ -535,6 +589,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       </>}
       {modal === 'help' && <>
         <p>Choose audio files or a mounted network folder. Click a track to play it. Drag rows to change the order.</p>
+        <p>For a share that the browser blocks, use the Mac launcher in Music sources. It opens a local copy of the player with your selected folder connected.</p>
         <p>Click the spectrum to switch visuals. Use the palette to change skins and the sliders to shape the sound.</p>
         <p>Press Space to play or pause. Use ← and → to seek five seconds. Browser codec support varies.</p>
         <p>Profiles stay in this browser. Use Music sources to reconnect a folder or select files again. Click the memory counter to adjust the playback cache.</p>

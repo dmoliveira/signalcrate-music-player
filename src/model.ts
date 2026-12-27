@@ -41,6 +41,8 @@ export type Profile = {
   position: number
   folders: string[]
   includeSubfolders: boolean
+  animations: boolean
+  themedCursor: boolean
 }
 export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 
@@ -49,7 +51,9 @@ export function restoreProfile(profile: Profile): Profile {
     ...profile,
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
     clearOnChange: profile.clearOnChange !== false,
-    includeSubfolders: profile.includeSubfolders !== false
+    includeSubfolders: profile.includeSubfolders !== false,
+    animations: profile.animations !== false,
+    themedCursor: profile.themedCursor !== false
   }
 }
 export function newProfile(name: string): Profile {
@@ -57,6 +61,7 @@ export function newProfile(name: string): Profile {
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
     cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
+    animations: true, themedCursor: true,
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []

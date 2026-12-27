@@ -48,11 +48,11 @@ export class Player {
     this.file = undefined
     this.peaks.fill(0)
   }
-  load(file: File, id: string, position: number) {
+  load(file: File | string, id: string, position: number) {
     this.stop(this.clearOnChange)
-    this.file = file
+    this.file = typeof file === 'string' ? undefined : file
     this.id = id
-    this.audio.src = this.stream.open(file, id, this.limit, this.clearOnChange)
+    this.audio.src = typeof file === 'string' ? file : this.stream.open(file, id, this.limit, this.clearOnChange)
     if (position > 0) this.audio.currentTime = position
     return this.audio.play()
   }

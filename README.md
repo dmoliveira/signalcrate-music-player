@@ -19,7 +19,7 @@
 
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. Drag the waveform to seek and click the spectrum to switch visualizations.
-3. Use the palette button to switch between Graphite, Silver and Ultraviolet. The sliders adjust the sound across ten frequency bands.
+3. Use the palette button to switch between Graphite, Silver and Ultraviolet, choose the themed cursor or turn off animations. The player also follows the system reduced-motion setting.
 4. Click the profile name to create another local profile. Each profile has separate playlists, EQ, volume, skin and playback position.
 
 ## 📁 Play from a PC or NAS
@@ -31,6 +31,14 @@
 The **Include subfolders** setting is on by default. Uncheck it before adding a folder to include only files immediately inside it. It applies to imports and refreshes without deleting existing playlist entries.
 
 Desktop Chrome and Edge support a read-only folder picker. Other browsers may use a folder picker labeled “Upload.” That label describes how the browser grants access to the files. SignalCrate does not send those files to a server. To avoid the prompt, choose individual files or use the read-only picker. For individually selected files, use **Choose individual files** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
+
+### If the browser blocks the folder on macOS
+
+Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/latest/download/SignalCrate-Mac.zip). It runs the same player on your Mac and reads the selected folder through the operating system. It needs Node.js 24 or newer.
+
+1. Mount the SMB share in Finder. Expand the ZIP and open **SignalCrate.command**. Choose the parent music folder when macOS asks.
+2. If the picker is unavailable, open Terminal, drag **SignalCrate.command** into the window, type a space, drag the music folder into the same window and press Return. From a built checkout you can also run `./SignalCrate.command "/Volumes/Music/Albums"`.
+3. Keep the Terminal window open while listening. Press Control-C to stop the local server. The launcher binds to `127.0.0.1:4187`, serves only the chosen music folder and streams audio with range requests. Its profiles are stored separately from the GitHub Pages site. The browser handles playback buffering for these local streams.
 
 ## 🗃️ Playback cache
 
@@ -59,5 +67,7 @@ npm run preview
 The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](.github/workflows/pages.yml) tests and builds each push to main, then deploys the static site from `dist/`.
 
 ## 📦 Releases
+
+[by DMZ](https://dmoliveira.github.io/my-cv-public/cv/human/) · [GitHub](https://github.com/dmoliveira/signalcrate-music-player)
 
 See the [release notes](RELEASE_NOTES.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).

@@ -1,3 +1,12 @@
+# SignalCrate v0.3.0
+
+- 🎛️ The logo responds to the audio, the cassette reels turn during playback, and the controls animate when used.
+- 🖱️ The pointer matches the skin. The Skins menu lets you turn animations and the themed cursor off separately. Reduced motion follows your system preference.
+- 💻 The optional Mac launcher opens a mounted music folder in a local copy of the player when the browser picker refuses it. It needs Node.js 24 or newer. See the README for instructions.
+- 🔗 The footer shows the version, a link to DMZ’s human CV, and the GitHub project.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.3.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.2.1
 
 - 📁 Drag a mounted folder from Finder or File Explorer onto the player. SignalCrate reads nested folders and handles collections with more than 100 entries.
