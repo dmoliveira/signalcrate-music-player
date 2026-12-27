@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ChevronDown, CircleHelp, Clock, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
+  AppWindow, ArrowDownAZ, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
   Palette, Pause, Play, RefreshCw, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import { usePointer } from './cursor'
 import { registerStreams } from './stream'
-import { Equalizer, Meter, Timeline, TrackTitle } from './Display'
+import { Equalizer } from './Equalizer'
+import { Hints, Picker } from './Controls'
+import { SkinGallery } from './Skins'
+import { MiniPlayer, usePopout } from './Popout'
+import { Meter, Timeline, TrackTitle } from './Display'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
-import { cacheSizes, formatTime, mergeTracks, newProfile, skins, speeds, type Motion, type Profile, type Track } from './model'
+import { cacheSizes, formatTime, mergeTracks, newProfile, speeds, type Profile, type Track } from './model'
 import { readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
-import { addToPlaylist, toggleFavorite, toggleShuffle } from './queue'
+import { addToPlaylist, deletePlaylist, toggleFavorite, toggleShuffle, updateList } from './queue'
 import { Playlist } from './Playlist'
 import { version } from '../package.json'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './motion.css'
+import './controls.css'
+import './skins.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -27,6 +33,7 @@ registerStreams()
 function App({ initial }: { initial: Library }) {
   const [library, setLibrary] = useState(initial)
   const [error, setError] = useState('')
+  const [adjusting, setAdjusting] = useState(false)
   const [reduced, setReduced] = useState(motionPreference.matches)
   useEffect(() => {
     const change = () => setReduced(motionPreference.matches)
@@ -35,6 +42,8 @@ function App({ initial }: { initial: Library }) {
   }, [])
   const active = library.profiles.find(profile => profile.id === library.active)!
   useEffect(() => {
+    // A range drag can emit dozens of updates. Persist the final value once on release.
+    if (adjusting) return
     let cancelled = false
     void saveLibrary(library).then(() => {
       if (!cancelled) setError('')
@@ -42,7 +51,7 @@ function App({ initial }: { initial: Library }) {
       if (!cancelled) setError('Browser storage is unavailable. Changes will last only for this session.')
     })
     return () => { cancelled = true }
-  }, [library])
+  }, [library, adjusting])
   const update = useCallback<UpdateProfile>(changes => {
     setLibrary(prev => ({
       ...prev, profiles: prev.profiles.map(profile => {
@@ -57,7 +66,23 @@ function App({ initial }: { initial: Library }) {
   }
   const cursors = usePointer(active.skin, active.themedCursor)
   const motion = active.animations === 'always' || (active.animations === 'system' && !reduced)
-  return <main style={cursors} data-skin={active.skin} data-motion={motion} data-cursor={active.themedCursor}>
+  function beginDrag(event: React.PointerEvent<HTMLElement>) {
+    const control = event.target as Element
+    if (!control.matches('input[type=range]:enabled')) return
+    const win = control.ownerDocument.defaultView!
+    function finish() {
+      setAdjusting(false)
+      win.removeEventListener('pointerup', finish)
+      win.removeEventListener('pointercancel', finish)
+      win.removeEventListener('blur', finish)
+    }
+    setAdjusting(true)
+    win.addEventListener('pointerup', finish)
+    win.addEventListener('pointercancel', finish)
+    win.addEventListener('blur', finish)
+  }
+  return <main style={cursors} onPointerDownCapture={beginDrag} data-skin={active.skin} data-motion={motion} data-cursor={active.themedCursor}>
+    <Hints />
     <Deck key={active.id} profile={active} update={update} profiles={library.profiles} motion={motion}
       select={id => setLibrary(prev => ({ ...prev, active: id }))} create={create} error={error} />
   </main>
@@ -76,7 +101,8 @@ type Props = {
 const titles = {
   profiles: 'Profiles', skins: 'Skins', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
-  track: 'Track details', add: 'Add to playlist'
+  track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
+  delete: 'Delete playlist?', duplicate: 'Duplicate playlist'
 }
 
 function Deck({ profile: p, update, profiles, select, create, error, motion }: Props) {
@@ -89,6 +115,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const scanRequest = useRef<AbortController>(null)
   const [available, setAvailable] = useState(new Set<string>())
   const [saved, setSaved] = useState(new Set<string>())
+  const [pending, setPending] = useState<string[]>([])
+  const { popup, open: pop, dock } = usePopout(setNotice)
   const [details, setDetails] = useState<Track>()
   const [dragging, setDragging] = useState(false)
   const files = useRef(new Map<string, AudioSource>())
@@ -311,9 +339,20 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       update({ lists: p.lists.map(item => item.id === p.list ? { ...item, name } : item) })
     } else {
       const id = crypto.randomUUID()
-      const tracks = modal === 'add' && details ? [details.id] : []
+      const tracks = modal === 'add' ? pending : modal === 'duplicate' ? [...list.tracks] : []
       update({ list: id, lists: [...p.lists, { id, name, tracks }], showQueue: true })
     }
+    setModal(undefined)
+  }
+  function sortList(field: 'title' | 'artist' | 'path') {
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+    const ids = [...list.tracks].sort((a, b) => {
+      const left = index.get(a)
+      const right = index.get(b)
+      return collator.compare(left?.[field] || '', right?.[field] || '')
+        || collator.compare(left?.title || '', right?.title || '')
+    })
+    update(prev => updateList(prev, ids))
     setModal(undefined)
   }
   const inputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -326,7 +365,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     Include subfolders
   </label>
   const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void) =>
-    <button aria-label={title} title={title} aria-pressed={pressed} onClick={action}>{icon}</button>
+    <button aria-label={title} data-tip={title} aria-pressed={pressed} onClick={action}>{icon}</button>
   const connect = isLauncher && !localName
   const scanStatus = reading || 'Reading folder…'
   const favorite = track && p.favorites.includes(track.id)
@@ -346,15 +385,18 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     }}>
     <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
     <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
+    {popup && <MiniPlayer win={popup} dock={dock} playback={playback} profile={p} update={update} motion={motion} />}
     <header className={playing ? 'on-air' : ''}>
       <h1 className="brand">
         <span aria-hidden="true" className="logo-bars"><i /><i /><i /><i /><i /></span>
         SignalCrate
       </h1>
       <button className="profile" onClick={() => setModal('profiles')}><UserRound /><span>{p.name}</span><ChevronDown /></button>
-      <button title="Skins" aria-label="Skins" onClick={() => setModal('skins')}><Palette /></button>
-      <button title="Help" aria-label="Help" onClick={() => setModal('help')}><CircleHelp /></button>
-      <button title={p.compact ? 'Expand player' : 'Compact player'} aria-label={p.compact ? 'Expand player' : 'Compact player'}
+      <button data-tip="Skins" aria-label="Skins" onClick={() => setModal('skins')}><Palette /></button>
+      <button data-tip="Help" aria-label="Help" onClick={() => setModal('help')}><CircleHelp /></button>
+      <button data-tip={popup ? 'Dock player' : 'Pop out player'} aria-label={popup ? 'Dock player' : 'Pop out player'}
+        aria-pressed={!!popup} onClick={popup ? dock : pop}>{popup ? <Dock /> : <AppWindow />}</button>
+      <button data-tip={p.compact ? 'Expand player' : 'Compact player'} aria-label={p.compact ? 'Expand player' : 'Compact player'}
         onClick={() => update({ compact: !p.compact })}>
         {p.compact ? <Maximize2 /> : <Minimize2 />}
       </button>
@@ -362,7 +404,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     <div className="console">
       <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Player">
         <div className="screen">
-          <button className="art" aria-label={track ? 'Now playing details' : 'Add music'} title={track ? 'Now playing details' : 'Add music'} onClick={() => {
+          <button className="art" aria-label={track ? 'Now playing details' : 'Add music'} data-tip={track ? 'Now playing details' : 'Add music'} onClick={() => {
             if (track) { setDetails(track); setModal('track') }
             else setModal('sources')
           }}>
@@ -379,7 +421,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             <span className="source">{buffering ? 'Buffering…' : track
               ? [track.artist, track.album].filter(Boolean).join(' · ') || track.source
               : 'Local files and network folders'}</span>
-            <button className="visual" aria-label="Switch visualizer" title={p.ribbon ? 'Show spectrum' : 'Show ribbon'}
+            <button className="visual" aria-label="Switch visualizer" data-tip={p.ribbon ? 'Show spectrum' : 'Show ribbon'}
               onClick={() => update({ ribbon: !p.ribbon })}>
               <span aria-hidden="true" className={'tape ' + (!track ? 'idle' : buffering ? 'buffering' : playing ? 'playing' : 'paused')}
                 style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
@@ -396,19 +438,19 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         </div>
         <div className="controls">
           {settings('Shuffle', <Shuffle />, p.shuffle, () => update(toggleShuffle))}
-          <button aria-label="Previous" title="Previous" disabled={!track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
-          <button className="play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'}
+          <button aria-label="Previous" data-tip="Previous" disabled={!track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
+          <button className="play" aria-label={playing ? 'Pause' : 'Play'} data-tip={playing ? 'Pause' : 'Play'}
             onClick={() => track || list.tracks.length || p.requests.length ? void playback.playPause() : fileInput.current?.click()}>
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </button>
-          <button aria-label="Next" title="Next" disabled={!list.tracks.length && !p.requests.length && !p.remaining.length}
+          <button aria-label="Next" data-tip="Next" disabled={!list.tracks.length && !p.requests.length && !p.remaining.length}
             onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
           {settings('Repeat: ' + p.repeat, p.repeat === 'One' ? <Repeat1 /> : <Repeat />, p.repeat !== 'Off',
             () => update({ repeat: p.repeat === 'Off' ? 'All' : p.repeat === 'All' ? 'One' : 'Off' }))}
         </div>
         <div className="tools">
           <div className="volume">
-            <button title={p.muted ? 'Unmute' : 'Mute'} aria-label={p.muted ? 'Unmute' : 'Mute'} onClick={() => update({ muted: !p.muted })}>
+            <button data-tip={p.muted ? 'Unmute' : 'Mute'} aria-label={p.muted ? 'Unmute' : 'Mute'} onClick={() => update({ muted: !p.muted })}>
               {p.muted ? <VolumeX /> : <Volume2 />}
             </button>
             <input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={p.muted ? 0 : p.volume}
@@ -417,7 +459,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
               onChange={event => update({ volume: event.target.valueAsNumber, muted: false })} />
             <span aria-hidden="true">{p.muted ? 0 : Math.round(p.volume * 100)}%</span>
           </div>
-          <button className="speed" title="Playback speed and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
+          <button className="speed" data-tip="Playback speed and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
             {timer ? <><Clock />{formatTime(timer)}</> : p.rate + '×'}
           </button>
           {settings('Equalizer', <SlidersHorizontal />, p.showEq && !p.compact,
@@ -435,13 +477,14 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       playing={playing} play={playback.play} busy={busy} subfolders={subfolders}
       connect={connect ? openLocalLibrary : undefined}
       open={target => target === 'files' ? fileInput.current?.click() : setModal(target)}
-      aboutTrack={(item, add) => { setDetails(item); setModal(add ? 'add' : 'track') }} />}
+      addTracks={ids => { setPending(ids); setModal('add') }}
+      aboutTrack={item => { setDetails(item); setModal('track') }} />}
     <footer><button aria-label="Music sources" onClick={() => setModal('sources')}>
         <FolderOpen />Music sources
         {localName && !busy && <span className="connected"><i />{localName}</span>}
       </button>
       {busy && <span className="scan-status" role="status"><i />{scanStatus}</span>}
-      <button className="cache-link" title="Playback cache" aria-label="Playback cache" onClick={() => setModal('cache')}>
+      <button className="cache-link" data-tip="Playback cache" aria-label="Playback cache" onClick={() => setModal('cache')}>
         <HardDrive />{p.cacheMiB ? (cache.bytes / 1048576).toFixed(1) + ' / ' + p.cacheMiB + ' MiB' : 'Cache off'}
       </button>
     </footer>
@@ -462,43 +505,57 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             setModal(undefined)
           }}><UserRound />{item.name}</button>)}
       </>}
-      {modal === 'add' && details && <>
-        <h3>{details.title}</h3>
-        {p.lists.map(item => <button key={item.id} className="choice" disabled={item.tracks.includes(details.id)}
-          onClick={() => {
-            update(prev => addToPlaylist(prev, item.id, details.id))
-            setNotice('Added to ' + item.name + '.')
-            setModal(undefined)
-          }}>
-          <ListMusic />{item.name}{item.tracks.includes(details.id) && <span>Added</span>}
-        </button>)}
+      {modal === 'organize' && <>
+        <h3>{list.name}</h3>
+        <button className="choice" onClick={() => setModal('rename')}><Pencil />Rename playlist</button>
+        <button className="choice" onClick={() => setModal('duplicate')}><Copy />Duplicate playlist</button>
+        <h3>Sort playlist</h3>
+        <div className="timer-options">
+          {(['title', 'artist', 'path'] as const).map(field => <button className="outline" key={field}
+            disabled={list.tracks.length < 2} onClick={() => sortList(field)}>
+            <ArrowDownAZ />{field === 'title' ? 'Title' : field === 'artist' ? 'Artist' : 'File path'}
+          </button>)}
+        </div>
+        <button className="choice danger" disabled={p.lists.length <= 1} onClick={() => setModal('delete')}>
+          <Trash2 />Delete playlist
+        </button>
+        {p.lists.length <= 1 && <p>Keep at least one playlist in this profile.</p>}
       </>}
-      {(modal === 'profiles' || modal === 'playlist' || modal === 'rename' || modal === 'add') && <form onSubmit={addName}>
-        <input name="name" defaultValue={modal === 'rename' ? list.name : ''} required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
+      {modal === 'delete' && <>
+        <p>Remove “{list.name}” from this profile? All {list.tracks.length} tracks will stay in your library and on disk.</p>
+        <div className="timer-options">
+          <button className="outline" onClick={() => setModal(undefined)}>Cancel</button>
+          <button className="outline danger" onClick={() => { update(deletePlaylist); setModal(undefined) }}>Delete playlist</button>
+        </div>
+      </>}
+      {modal === 'add' && <>
+        <h3>{pending.length === 1 ? index.get(pending[0])?.title : pending.length + ' selected tracks'}</h3>
+        {p.lists.map(item => {
+          const existing = new Set(item.tracks)
+          const count = pending.filter(id => !existing.has(id)).length
+          return <button key={item.id} className="choice" aria-label={item.name} disabled={!count}
+            onClick={() => {
+              update(prev => addToPlaylist(prev, item.id, pending))
+              setNotice('Added ' + count + (count === 1 ? ' track to ' : ' tracks to ') + item.name + '.')
+              setModal(undefined)
+            }}>
+            <ListMusic />{item.name}<span>{count ? '+' + count : 'Added'}</span>
+          </button>
+        })}
+      </>}
+      {(modal === 'profiles' || modal === 'playlist' || modal === 'rename' || modal === 'duplicate' || modal === 'add') && <form noValidate onSubmit={addName}>
+        <input name="name" autoFocus defaultValue={modal === 'rename' ? list.name : modal === 'duplicate' ? list.name.slice(0, 33) + ' copy' : ''} required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
         <button className="accent">{modal === 'rename' ? 'Save' : modal === 'add' ? 'Create and add' : 'Create'}</button>
       </form>}
       {modal === 'skins' && <>
-        {skins.map(skin => <button className="choice" key={skin} aria-pressed={skin === p.skin} onClick={() => update({ skin, ribbon: skin === 'Ultraviolet' })}>
-          <i className={'swatch ' + skin} />{skin}
-        </button>)}
-        <label className="cache-setting">Animations
-          <select aria-label="Animations" value={p.animations} onChange={event => update({ animations: event.target.value as Motion })}>
-            <option value="system">Follow system</option>
-            <option value="always">Always on</option>
-            <option value="off">Off</option>
-          </select>
-        </label>
-        <label className="cache-setting">Themed cursor
-          <input type="checkbox" checked={p.themedCursor} onChange={event => update({ themedCursor: event.target.checked })} />
-        </label>
+        <SkinGallery profile={p} update={update} />
         <button className="outline" onClick={() => setModal(undefined)}>Done</button>
       </>}
       {modal === 'playback' && <>
-        <label className="cache-setting">Playback speed
-          <select aria-label="Playback speed" value={p.rate} onChange={event => update({ rate: Number(event.target.value) })}>
-            {speeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
-          </select>
-        </label>
+        <div className="cache-setting">Playback speed
+          <Picker label="Playback speed" value={String(p.rate)} change={value => update({ rate: Number(value) })}
+            items={speeds.map(rate => ({ value: String(rate), label: rate + '×' }))} />
+        </div>
         <h3>Sleep timer</h3>
         <p>{timer ? 'Pausing in ' + formatTime(timer) : 'Pause playback after a set time.'}</p>
         <div className="timer-options">
@@ -530,12 +587,14 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <div className="cache-used"><strong>{(cache.bytes / 1048576).toFixed(2)} MiB</strong>
           <span>{cache.streaming ? 'In memory' : engine.current?.audio.src ? 'Direct playback' : 'No active stream'}</span>
         </div>
-        <meter aria-label="Audio cache used" value={cache.bytes} max={Math.max(1, p.cacheMiB * 1048576)} />
-        <label className="cache-setting">Maximum size
-          <select aria-label="Maximum cache size" value={p.cacheMiB} onChange={event => update({ cacheMiB: Number(event.target.value) })}>
-            {cacheSizes.map(size => <option key={size} value={size}>{size ? size + ' MiB' : 'Off'}</option>)}
-          </select>
-        </label>
+        <div className="memory-bar" role="meter" aria-label="Audio cache used" aria-valuemin={0} aria-valuenow={cache.bytes}
+          aria-valuemax={Math.max(1, p.cacheMiB * 1048576)}>
+          <i style={{ width: Math.min(100, cache.bytes / Math.max(1, p.cacheMiB * 1048576) * 100) + '%' }} />
+        </div>
+        <div className="cache-setting">Maximum size
+          <Picker label="Maximum cache size" value={String(p.cacheMiB)} change={value => update({ cacheMiB: Number(value) })}
+            items={cacheSizes.map(size => ({ value: String(size), label: size ? size + ' MiB' : 'Off' }))} />
+        </div>
         <label className="cache-setting">Clear when changing tracks
           <input type="checkbox" checked={p.clearOnChange} onChange={event => update({ clearOnChange: event.target.checked })} />
         </label>
@@ -583,6 +642,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {modal === 'help' && <>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
+        <p>Pop out player opens a small window with the same stream. Keep this tab open. Use the chevron to show the spectrum and next track.</p>
+        <p>Search handles typos and missing accents. Press Enter to play the best match. Select tracks lets you add a whole search or a Shift-click range to a playlist. Library shows all imported tracks.</p>
+        <p>Choose Rock, Calm or another Sound filter and adjust strength while you listen. The floppy disk saves the ten EQ bands and preamp separately. Choose Off to bypass the filter.</p>
         <p>Click the spectrum to switch visuals. Use the palette to change skins and the sliders to shape the sound.</p>
         <p>Space plays or pauses. Use ← and → to seek five seconds. N and P skip tracks, F saves a favorite, M mutes, and / searches. Use Alt + ↑ or ↓ on a playlist row to move it.</p>
         <p>Use the track menu to play a song next, add it to the end of the queue, or add it to another playlist. The speed button opens the sleep timer.</p>

@@ -216,7 +216,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }
 
   function play(id: string, list: string, folder?: string) {
-    if (id === profile.current && list !== 'queue' && folder === profile.playingFolder) return playPause()
+    if (id === profile.current && list === profile.playingList && list !== 'queue' && folder === profile.playingFolder) return playPause()
     return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list, folder))
   }
 

@@ -1,50 +1,79 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  ArrowDown, ArrowUp, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
+  ArrowDown, ArrowUp, Check, ListChecks, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
   Plus, Search, SkipForward, Trash2, X
 } from 'lucide-react'
 import { formatTime, moveTrack, trackFolder, type Profile, type Track } from './model'
 import { enqueue, toggleFavorite, updateList } from './queue'
+import { matchTracks } from './search'
+import { Picker } from './Controls'
 import type { UpdateProfile } from './playback'
 
-type View = 'playlist' | 'queue' | 'favorites'
+type View = 'playlist' | 'queue' | 'favorites' | 'library'
 
-export function Playlist({ profile: p, update, index, available, playing, play, open, aboutTrack, subfolders, busy, connect }: {
+export function Playlist({ profile: p, update, index, available, playing, play, open, aboutTrack, addTracks, subfolders, busy, connect }: {
   profile: Profile; update: UpdateProfile; index: Map<string, Track>; available: Set<string>
   playing: boolean; play: (id: string, list: string, folder?: string) => void
-  open: (target: 'playlist' | 'sources' | 'files' | 'rename') => void
-  aboutTrack: (track: Track, add?: boolean) => void; subfolders: React.ReactNode; busy: boolean
+  open: (target: 'playlist' | 'sources' | 'files' | 'organize') => void
+  addTracks: (ids: string[]) => void
+  aboutTrack: (track: Track) => void; subfolders: React.ReactNode; busy: boolean
   connect?: () => void
 }) {
   const [view, setView] = useState<View>('playlist')
   const [search, setSearch] = useState('')
   const [selectedFolder, setSelectedFolder] = useState(p.playingList === p.list ? p.playingFolder || '' : '')
   const [actionId, setActionId] = useState<string>()
+  const [selection, select] = useState<Set<string>>()
+  const [removing, removeSelected] = useState(false)
+  const anchor = useRef<string | undefined>(undefined)
   const list = p.lists.find(item => item.id === p.list)!
   const favorites = useMemo(() => new Set(p.favorites), [p.favorites])
   const priority = useMemo(() => new Set(p.requests), [p.requests])
   const queued = p.requests.length + p.remaining.length
+  const browse = view === 'playlist' || view === 'library'
+  const library = useMemo(() => [...index.keys()], [index])
+  const source = view === 'library' ? library : list.tracks
   const folders = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const id of list.tracks) {
+    for (const id of source) {
       const track = index.get(id)
       if (!track?.folder) continue
       const path = trackFolder(track)
       counts.set(path, (counts.get(path) || 0) + 1)
     }
     return [...counts].sort(([a], [b]) => a.localeCompare(b))
-  }, [index, list.tracks])
-  const folder = view === 'playlist' && folders.some(([path]) => path === selectedFolder) ? selectedFolder : ''
+  }, [index, source])
+  const folder = browse && folders.some(([path]) => path === selectedFolder) ? selectedFolder : ''
   const entries = useMemo(() => {
-    const ids = view === 'queue' ? [...p.requests, ...p.remaining] : view === 'favorites' ? p.favorites : list.tracks
-    const term = search.trim().toLocaleLowerCase()
-    return ids.flatMap((id, i) => {
+    const ids = view === 'queue' ? [...p.requests, ...p.remaining] : view === 'favorites' ? p.favorites : source
+    const match = search.trim() ? matchTracks(search.trim()) : undefined
+    const result = ids.flatMap((id, i) => {
       const item = index.get(id)
       if (!item || (folder && trackFolder(item) !== folder)) return []
-      if (term && ![item.title, item.artist, item.album, item.path].some(value => value?.toLocaleLowerCase().includes(term))) return []
-      return [{ item, ordinal: i }]
+      const score = match ? match(item) : 0
+      return Number.isFinite(score) ? [{ item, ordinal: i, score }] : []
     })
-  }, [index, list.tracks, view, search, folder, p.favorites, p.requests, p.remaining])
+    return match ? result.sort((a, b) => a.score - b.score || a.ordinal - b.ordinal) : result
+  }, [index, source, view, search, folder, p.favorites, p.requests, p.remaining])
+  const allSelected = useMemo(() => !!selection && entries.length > 0 && entries.every(({ item }) =>
+    selection.has(item.id)), [selection, entries])
+  function toggleRow(row: number, range: boolean) {
+    const id = entries[row].item.id
+    const previous = entries.findIndex(({ item }) => item.id === anchor.current)
+    const next = new Set(selection)
+    if (range && previous >= 0) {
+      for (let i = Math.min(previous, row); i <= Math.max(previous, row); i++) next.add(entries[i].item.id)
+    } else if (next.has(id)) next.delete(id)
+    else next.add(id)
+    anchor.current = id
+    removeSelected(false)
+    select(next)
+  }
+  function finish() {
+    select(undefined)
+    anchor.current = undefined
+    removeSelected(false)
+  }
   const actions = actionId ? index.get(actionId) : undefined
   const ref = useRef<HTMLOListElement>(null)
   const drag = useRef(-1)
@@ -79,10 +108,19 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     setWindow(prev => ({ ...prev, top: 0 }))
   }
   function switchView(value: View) {
+    finish()
     setView(value)
     setSearch('')
     resetScroll()
   }
+  const previousList = useRef(p.list)
+  useLayoutEffect(() => {
+    if (previousList.current !== p.list) {
+      previousList.current = p.list
+      setSelectedFolder('')
+      switchView('playlist')
+    }
+  }, [p.list])
   function move(from: number, to: number) {
     update(prev => updateList(prev, moveTrack(list.tracks, from, to)))
   }
@@ -98,7 +136,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     event.preventDefault()
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : row + (event.key === 'ArrowDown' ? 1 : -1)
     if (next < 0 || next >= entries.length) return
-    if (event.altKey && view === 'playlist' && !search && !folder) move(row, next)
+    if (event.altKey && !selection && view === 'playlist' && !search && !folder) move(row, next)
     const top = next * window.row
     if (top < element.scrollTop) element.scrollTop = top
     if (top + window.row > element.scrollTop + element.clientHeight) element.scrollTop = top + window.row - element.clientHeight
@@ -111,48 +149,86 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
   return <section className="panel playlist" aria-label="Playlist">
     <div className="panel-title list-head">
       <ListMusic size={19} />
-      <select aria-label="Choose playlist" className="listname" value={p.list} onChange={event => {
-        update({ list: event.target.value })
+      <Picker label="Choose playlist" className="listname" value={p.list} change={id => {
+        update({ list: id })
         setSelectedFolder('')
         switchView('playlist')
-      }}>
-        {p.lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-      <button aria-label="Rename playlist" title="Rename playlist" onClick={() => open('rename')}>
+      }} items={p.lists.map(item => ({ value: item.id, label: item.name, detail: String(item.tracks.length) }))} />
+      <button aria-label="Organize playlist" data-tip="Organize playlist" onClick={() => open('organize')}>
         <Ellipsis />
       </button>
-      <button aria-label="New playlist" title="New playlist" onClick={() => { switchView('playlist'); open('playlist') }}><Plus /></button>
-      <button aria-label="Sources" title="Add a folder or manage sources" onClick={() => open('sources')}><FolderOpen /></button>
+      <button aria-label="New playlist" data-tip="New playlist" onClick={() => { switchView('playlist'); open('playlist') }}><Plus /></button>
+      <button aria-label="Sources" data-tip="Add a folder or manage sources" onClick={() => open('sources')}><FolderOpen /></button>
       <button className="accent" onClick={() => { switchView('playlist'); open('files') }}><Plus />Add files</button>
     </div>
     <div className="tabs" role="group" aria-label="Library view">
       <button aria-pressed={view === 'playlist'} onClick={() => switchView('playlist')}>Playlist <span>{list.tracks.length}</span></button>
       <button aria-pressed={view === 'queue'} onClick={() => switchView('queue')}>Up next <span>{queued}</span></button>
       <button aria-pressed={view === 'favorites'} onClick={() => switchView('favorites')}>Favorites <span>{favorites.size}</span></button>
+      <button aria-pressed={view === 'library'} onClick={() => switchView('library')}>Library <span>{library.length}</span></button>
     </div>
-    {(entries.length > 0 || search || folder) && <div className="search">
+    {(entries.length > 0 || search || folder || selection) && <div className="search">
       <Search size={17} />
-      <input placeholder="Find a track" aria-label="Find a track" value={search} onChange={event => {
+      <input placeholder="Find a track" aria-label="Find a track" maxLength={128} value={search} onKeyDown={event => {
+        if (event.key === 'Escape') { setSearch(''); resetScroll() }
+        if (event.key === 'Enter' && entries.length && !selection) {
+          play(entries[0].item.id, view === 'playlist' ? p.list : view, folder || undefined)
+        }
+      }} onChange={event => {
         setSearch(event.target.value)
         resetScroll()
       }} />
-      {search && <button aria-label="Clear search" onClick={() => setSearch('')}><X /></button>}
-      {view === 'playlist' && folders.length > 1 && <div className={'folder-filter' + (folder ? ' filtered' : '')}>
+      {search && <>
+        <small className="results" role="status">{entries.length}</small>
+        <button aria-label="Clear search" onClick={() => { setSearch(''); resetScroll() }}><X /></button>
+      </>}
+      {browse && folders.length > 1 && <div className={'folder-filter' + (folder ? ' filtered' : '')}>
         <FolderTree aria-hidden="true" size={16} />
-        <select aria-label="Filter by folder" title={folder || 'All folders'} value={folder} onChange={event => {
-          setSelectedFolder(event.target.value)
+        <Picker label="Filter by folder" className="folders" value={folder} change={value => {
+          setSelectedFolder(value)
           resetScroll()
-        }}>
-          <option value="">All folders</option>
-          {folders.map(([path, count]) => <option key={path} value={path}>{path} ({count})</option>)}
-        </select>
+        }} items={[{ value: '', label: 'All folders' }, ...folders.map(([path, count]) => ({
+          value: path, label: path, detail: String(count)
+        }))]} />
       </div>}
-      {view === 'queue' && !search && <button onClick={() => update({ remaining: [], requests: [] })}>Clear queue</button>}
+      <button aria-label="Select tracks" data-tip="Select tracks" aria-pressed={!!selection}
+        onClick={() => { setActionId(undefined); if (selection) finish(); else select(new Set()) }}><ListChecks /></button>
+      {view === 'queue' && !search && !selection && <button onClick={() => update({ remaining: [], requests: [] })}>Clear queue</button>}
+    </div>}
+    {selection && <div className="bulk" role="group" aria-label="Selected tracks">
+      {removing ? <>
+        <span>Remove {selection.size} from playlist?</span>
+        <button className="outline" onClick={() => removeSelected(false)}>Cancel</button>
+        <button className="accent" onClick={() => {
+          update(prev => updateList(prev, list.tracks.filter(id => !selection.has(id))))
+          finish()
+        }}>Remove</button>
+      </> : <>
+        <button className="outline" disabled={!entries.length} onClick={() => {
+          const next = new Set(selection)
+          for (const { item } of entries) {
+            if (allSelected) next.delete(item.id)
+            else next.add(item.id)
+          }
+          select(next)
+        }}>{allSelected ? 'Deselect' : 'Select all'}</button>
+        <span aria-live="polite">{selection.size} selected</span>
+        <button className="accent" aria-label="Add selected to playlist" disabled={!selection.size} onClick={() => {
+          addTracks([...selection])
+          finish()
+        }}><ListPlus /> Add</button>
+        {view === 'playlist' && <button aria-label="Remove selected" data-tip="Remove selected" disabled={!selection.size}
+          onClick={() => removeSelected(true)}><Trash2 /></button>}
+      </>}
+      <button aria-label="Exit selection" onClick={finish}><X /></button>
     </div>}
     {!entries.length && <div className="empty">
       {search ? <><Search size={26} /><strong>No matching tracks</strong>
         <button className="outline" onClick={() => setSearch('')}>Clear search</button></> :
-        view === 'queue' ? <><ListPlus size={26} /><strong>Nothing up next</strong>
+        view === 'playlist' && p.tracks.length ? <><ListMusic size={26} /><strong>This playlist is empty</strong>
+          <span>Pick tracks from your library or drop new files here.</span>
+          <button className="accent" onClick={() => { switchView('library'); select(new Set()) }}>Choose from library</button>
+        </> : view === 'queue' ? <><ListPlus size={26} /><strong>Nothing up next</strong>
           <span>Use the track menu to play a song next or add it to the end.</span></> :
         view === 'favorites' ? <><Heart size={26} /><strong>No favorites yet</strong>
           <span>Click the heart beside a track to save it here.</span></> :
@@ -175,18 +251,20 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
         const row = first + i
         const active = item.id === p.current
         const favorite = favorites.has(item.id)
+        const marked = selection?.has(item.id)
         return <li key={item.id} aria-setsize={entries.length} aria-posinset={row + 1}
-          className={active ? 'active' : ''} draggable={view === 'playlist' && !search && !folder}
+          className={marked ? 'marked' : active ? 'active' : ''} draggable={!selection && view === 'playlist' && !search && !folder}
           onDragStart={event => { drag.current = ordinal; event.dataTransfer.setData('text/plain', item.title) }}
           onDragEnd={() => { drag.current = -1 }}
           onDrop={event => {
             if (event.dataTransfer.files.length || search || folder || drag.current < 0) return
             move(drag.current, ordinal)
           }}>
-          <button className="row" title={item.path} data-row={row} aria-current={active ? 'true' : undefined}
+          <button className="row" data-tip={item.path} data-row={row} aria-current={active ? 'true' : undefined}
             onKeyDown={event => keys(event, row)}
-            onClick={() => play(item.id, view === 'playlist' ? p.list : view, folder || undefined)}>
-            <span className="index">{active && playing ? <span className="playing-bars" aria-label="Playing">
+            aria-pressed={selection ? marked : undefined}
+            onClick={event => selection ? toggleRow(row, event.shiftKey) : play(item.id, view === 'playlist' ? p.list : view, folder || undefined)}>
+            <span className="index">{selection ? <i className="mark">{marked && <Check />}</i> : active && playing ? <span className="playing-bars" aria-label="Playing">
               <i /><i /><i /><i />
             </span> : String(ordinal + 1).padStart(2, '0')}</span>
             <span className="row-label"><strong>{item.title}</strong>
@@ -197,17 +275,17 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
             </span>
             <time>{formatTime(item.duration)}</time>
           </button>
-          <button className="heart" aria-label={'Favorite ' + item.title} aria-pressed={favorite}
-            title={favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => update(prev => toggleFavorite(prev, item.id))}>
+          {!selection && <><button className="heart" aria-label={'Favorite ' + item.title} aria-pressed={favorite}
+            data-tip={favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => update(prev => toggleFavorite(prev, item.id))}>
             <Heart fill={favorite ? 'currentColor' : 'none'} />
           </button>
           <button className="track-menu" aria-label={'Actions for ' + item.title} aria-expanded={actionId === item.id}
-            title="Track actions" onClick={event => {
+            data-tip="Track actions" onClick={event => {
               setActionId(actionId === item.id ? undefined : item.id)
               if (event.detail === 0) requestAnimationFrame(() => {
                 ref.current?.parentElement?.querySelector<HTMLButtonElement>('.track-actions > button')?.focus()
               })
-            }}><Ellipsis /></button>
+            }}><Ellipsis /></button></>}
         </li>
       })}
       <li aria-hidden="true" className="spacer" style={{ height: Math.max(0, entries.length - last) * window.row }} />
@@ -221,13 +299,13 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <div><strong>{actions.title}</strong><button aria-label="Close track actions" onClick={() => setActionId(undefined)}><X /></button></div>
       {view !== 'queue' && action(priority.has(actions.id) ? 'Move to front' : 'Play next', <SkipForward />, () => update(prev => enqueue(prev, actions.id, true)))}
       {view !== 'queue' && action('Add to end of queue', <ListPlus />, () => update(prev => enqueue(prev, actions.id, false)))}
-      {action('Add to playlist', <ListPlus />, () => aboutTrack(actions, true))}
+      {action('Add to playlist', <ListPlus />, () => addTracks([actions.id]))}
       {action('Track details', <HardDrive />, () => aboutTrack(actions))}
       {view === 'playlist' && !folder && !search && <>
         {action('Move up', <ArrowUp />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) - 1), list.tracks[0] === actions.id)}
         {action('Move down', <ArrowDown />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) + 1), list.tracks.at(-1) === actions.id)}
       </>}
-      {action(view === 'queue' ? 'Remove from queue' : view === 'favorites' ? 'Remove from favorites' : 'Remove from playlist', <Trash2 />, () => remove(actions.id))}
+      {view !== 'library' && action(view === 'queue' ? 'Remove from queue' : view === 'favorites' ? 'Remove from favorites' : 'Remove from playlist', <Trash2 />, () => remove(actions.id))}
     </div>}
   </section>
 }

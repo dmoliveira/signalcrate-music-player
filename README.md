@@ -26,14 +26,32 @@
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
 3. Drag the waveform to seek. Hover for a time preview or click the spectrum to switch to the ribbon.
-4. Choose **Compact player** to keep the cover, waveform and controls in a smaller window. Use the palette to change skins and the cursor. Under **Animations**, choose **Follow system**, **Always on** or **Off** for this profile. The default follows the device’s reduced-motion setting.
+4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
+5. Choose **Skins** to preview Graphite, Silver, Ultraviolet, Amber, Lagoon and Arcade. Set the visualizer, themed pointer and animations separately. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile.
+
+<p align="center">
+  <img src="docs/mini-player.png" alt="Compact mini player in the Arcade skin" width="418">
+</p>
+
+## 🎚️ Shape the sound
+
+- Pick **Sound → Rock** for more guitar presence, **Calm** for softer highs, **Acoustic** for clarity, **Club** for deeper bass, or **Tape** for warmth. Adjust the strength as you listen. Choose **Off** to hear the original tone with your current EQ.
+- The ten-band equalizer has eight starting presets. Boosted presets lower the preamp to leave headroom. Double-click a band to reset it. Use **Fine adjustments** for half-decibel steps and **Save EQ preset** to store a named curve and preamp. To delete a saved preset, select it, open the save panel and choose the trash icon.
+- The EQ switch bypasses the graphic EQ independently. **Reset EQ and sound** returns to Flat and turns off the sound filter.
+- Processing runs locally during playback using Web Audio filters and a blend of soft saturation on Rock, Club and Tape. These effects adjust tone and texture. They leave the arrangement, instruments and source files intact.
+
+## 🗂️ Organize music
+
+- **Library** contains every imported track, including ones removed from a playlist. Search by title, artist, album and file path in any word order. Search tolerates missing accents and small spelling errors. Details from tags appear as you listen. Press Enter for the best match or Escape to clear.
+- Click **Select tracks** beside search. Click tracks, Shift-click a range, or use **Select all** to select the filtered results. Choose **Add** and pick a playlist or **Create and add**. Existing tracks are skipped.
+- Use the **…** next to the playlist name to rename, duplicate, sort or delete a list. Removing a playlist keeps the files and library entries. Refreshes send new tracks to the playlist where the folder was first added. If you delete that list, new files still appear in Library.
 
 ## 🎛️ Make a queue
 
 - Open a track’s **…** menu to play it next, move it to the end of the queue or add it to another playlist. **Up next** shows the upcoming order. Select any entry to jump to it.
-- Click a heart to keep a track in **Favorites**. Search by title, artist, album or file path. The player learns track details as you listen.
+- Click a heart to keep a track in **Favorites**. Open the Favorites tab to play them in order.
 - Use **Filter by folder** to browse a directory within a playlist. Start a track there to queue that folder. Select **All folders** and start a track to play across the entire playlist again.
-- Choose **1×** to change speed or set a sleep timer. The equalizer has ten bands, a preamp and five presets. Double-click a band to reset it.
+- Choose **1×** to change speed or set a sleep timer.
 - Click the profile name to create another profile. Each keeps its own playlists, favorites, queue, EQ, volume, skin and playback position.
 
 Use Space to play or pause, ← and → to seek five seconds, N and P to change songs, F to favorite, M to mute and / to search. Drag playlist rows to reorder them or use Alt + ↑ and Alt + ↓ on a focused row.

@@ -1,0 +1,126 @@
+/* Skin tokens also style the working miniatures in the gallery. */
+:is(main, .skin-card)[data-skin=Amber] {
+  --base: #130e0b; --surface: #2c211a; --inset: #19110b; --line: #63503b;
+  --text: #fff2da; --muted: #d7bda0; --quiet: #907555; --ink: #271403;
+  --accent: #ffb451; --highlight: #ff6533; --selected: #50351b; --glow: #46311d;
+  --shadow: #0b070591; --warning: #ff9774;
+}
+:is(main, .skin-card)[data-skin=Lagoon] {
+  --base: #061326; --surface: #102a41; --inset: #081b2b; --line: #27516a;
+  --text: #f2faff; --muted: #a5c6db; --quiet: #5f8fa8; --ink: #02272d;
+  --accent: #57e5d6; --highlight: #8ab6ff; --selected: #144657; --glow: #0d5360;
+}
+:is(main, .skin-card)[data-skin=Arcade] {
+  --base: #131527; --surface: #292e49; --inset: #0c1324; --line: #535e85;
+  --text: #e9ecff; --muted: #b8c4ea; --quiet: #8496c9; --ink: #081925;
+  --accent: #7ff579; --highlight: #f6d96b; --selected: #153b39; --glow: #30355f;
+  --shadow: #0007;
+}
+:is(main, .skin-card)[data-skin=Graphite] {
+  --face: linear-gradient(145deg,#ffffff08,transparent 44%), linear-gradient(45deg,#111418,transparent 45%);
+}
+:is(main, .skin-card)[data-skin=Silver] {
+  --face: linear-gradient(165deg,#ffffff,transparent 62%),repeating-linear-gradient(0deg,#61768606 0 1px,transparent 1px 3px);
+}
+:is(main, .skin-card)[data-skin=Ultraviolet] {
+  --face: radial-gradient(ellipse at 15% 0%, #8643da4d, transparent 62%), linear-gradient(145deg,transparent 60%,#ec37a11a);
+}
+:is(main, .skin-card)[data-skin=Amber] {
+  --face: repeating-linear-gradient(0deg,#ffffff04 0 1px,#1a080331 1px 3px),linear-gradient(155deg,#bc834122,transparent 46%);
+}
+:is(main, .skin-card)[data-skin=Lagoon] {
+  --face: radial-gradient(ellipse at 90% 10%,#2dacbe38,transparent 58%),linear-gradient(120deg,#0d253d,transparent);
+}
+:is(main, .skin-card)[data-skin=Arcade] {
+  --face: linear-gradient(0deg,#0f102033,transparent 80%),linear-gradient(145deg,#515c84,#353c5e 15%,transparent 50%);
+}
+.player, .miniature { background: var(--face), var(--surface) }
+main[data-motion=true], main[data-motion=true] .panel { transition: background-color .24s, color .16s, border-color .24s }
+.player .visual, .mini-meter { box-shadow: inset 0 1px 6px var(--shadow) }
+.deck .player .visual:hover { background: var(--inset); border-color: var(--accent) }
+li.active { box-shadow: inset 3px 0 0 var(--accent) }
+:is(main, .skin-card)[data-skin=Silver] :is(.controls button:not(.play, [aria-pressed=true]), .mini-transport) {
+  box-shadow: 0 1px 3px #30578a2e, inset 0 -1px 1px #37578922;
+  border-radius: 50%;
+}
+main[data-skin=Silver] .panel { border-radius: 22px }
+main[data-skin=Ultraviolet] .visual { background: radial-gradient(ellipse at 60% 105%,#b23c7538,transparent 80%),var(--inset) }
+main[data-skin=Ultraviolet] :is(.play, .accent) { background: linear-gradient(115deg,#ff6ede,#d494ff); color: var(--ink) }
+main[data-skin=Ultraviolet] .player { box-shadow: inset 0 1px 0 #e79cf957, 0 0 45px #c823e114 }
+main[data-skin=Lagoon]:not(.popout) {
+  background: radial-gradient(ellipse at 78% -8%,#21787980,transparent 55%),radial-gradient(ellipse at 8% 92%,#1b3d6477,transparent 58%),var(--base);
+}
+main[data-skin=Lagoon] :is(.panel, .art, .visual, .tabs, .accent, .profile, .tabs button) { border-radius: 24px }
+main[data-skin=Lagoon] .panel { box-shadow: inset 0 1px 0 #70dac424, 0 10px 36px #010d1b45 }
+main[data-skin=Lagoon] .play { background: linear-gradient(135deg,#a1ffe6,#3fd8db) }
+main[data-skin=Amber] :is(time, .index, output, .track-top strong, .band span) { font-family: 'SFMono-Regular', Consolas, monospace }
+main[data-skin=Amber] :is(.panel, dialog) { border-radius: 10px; box-shadow: 0 5px 0 #0e0908, inset 0 1px 1px #edbf8445, 0 12px 35px #0005 }
+main[data-skin=Amber] .track-top strong { font-weight: 650; color: var(--accent); letter-spacing: -.7px }
+main[data-skin=Amber] .art { border-radius: 5px }
+main[data-skin=Amber] :is(.controls button:not(.play), .profile) {
+  border-radius: 6px; box-shadow: inset 0 1px 0 #fff2, inset 0 -2px #140d06, 0 2px 3px #0004;
+  background-image: linear-gradient(#f3bf801c,transparent);
+}
+main[data-skin=Amber] .controls .play { border: 3px double var(--ink); outline: 1px solid var(--accent) }
+main[data-skin=Arcade]:not(.popout) {
+  background: repeating-linear-gradient(0deg,#0e122337 0 2px,transparent 2px 5px),radial-gradient(ellipse at 50% 0%,var(--glow),var(--base) 76%);
+}
+main[data-skin=Arcade] :is(.panel, dialog, .art, .visual, button:not(.toggle), .tabs, .search, li, .tools .speed, .picker) { border-radius: 4px }
+main[data-skin=Arcade] :is(.panel, dialog) {
+  box-shadow: inset 2px 2px 0 #a2b1dc50,inset -2px -2px #101221a1,0 5px 8px #090a1654;
+  border-color: #121625;
+}
+main[data-skin=Arcade] :is(.controls button, .accent, .tabs button[aria-pressed=true]) {
+  box-shadow: inset 2px 2px #ffffff40,inset -2px -2px #0a0e21a1,0 2px #0c1021;
+}
+main[data-skin=Arcade] :is(.track-top strong, time, output, .index, .band span, .source) {
+  color: var(--accent); font-family: 'SFMono-Regular', Consolas, monospace;
+}
+main[data-skin=Arcade] .source { color: var(--highlight) }
+main[data-skin=Arcade] .visual { background: repeating-linear-gradient(0deg,#051305aa 0 1px,transparent 1px 5px),var(--inset) }
+main[data-skin=Arcade] .logo-bars i { border-radius: 0 }
+main[data-skin=Arcade] .play { background: var(--highlight) }
+main.popout .panel { border-radius: 0 }
+main[data-skin=Arcade] .play:hover:not(:disabled) { background: var(--highlight) }
+@media (min-width:720px) and (max-height:560px) {
+  .deck footer { padding-right: 156px; position: relative }
+  .deck:not(.compact):not(.single) { position: relative }
+  .deck:not(.compact):not(.single) .credits { position: absolute; right: 0; bottom: 9px; gap: 9px; padding-bottom: 0; font-size: 11px }
+  .deck:is(.compact,.single) footer { padding-right: 0 }
+  .deck:not(.compact):not(.single) .player { padding-block: 7px }
+  .deck:not(.compact):not(.single) .sliders { padding-bottom: 5px }
+  .deck:not(.compact):not(.single) .playlist ol { max-height: calc(5.55 * var(--row-height)) }
+  .deck:not(.compact):not(.single) .playlist .bulk + ol { max-height: calc(4.55 * var(--row-height)) }
+  .deck:not(.compact):not(.single) .band output { line-height: 13px }
+  .deck:not(.compact):not(.single) .band input, .deck:not(.compact):not(.single) .curve { height: 53px }
+  .deck:not(.compact):not(.single) .tone-strip { padding-block: 2px }
+  .deck:not(.compact):not(.single) header button:not(.profile) { height: 32px }
+  .deck:not(.compact):not(.single) .profile { padding-block: 4px }
+}
+
+dialog:has(.skin-gallery) { width: min(510px, 95vw) }
+.skin-gallery { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px }
+.skin-card, .skin-card:hover:not(:disabled), .skin-card[aria-pressed=true] {
+  flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 1px solid var(--line);
+  background: var(--surface); overflow: hidden; color: var(--text);
+}
+.skin-card[aria-pressed=true], .skin-card:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.skin-card > span:last-child {
+  padding: 6px 9px; background: var(--inset); display: flex; gap: 2px; align-items: center; justify-content: space-between; font-size: 12px;
+}
+.skin-card > span:last-child svg { width: 15px; height: 15px; color: var(--accent) }
+.miniature { display: grid; gap: 6px; padding: 9px }
+.mini-meter { display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px; height: 36px; background: var(--inset); border-radius: 4px }
+.mini-meter i { flex: 1; background: linear-gradient(0deg, var(--accent),var(--highlight)); transform-origin: bottom }
+.mini-transport { display: flex; justify-content: center; align-items: center; gap: 12px }
+.mini-transport svg { width: 11px; height: 11px }
+.mini-transport svg:nth-child(2) { width: 21px; height: 21px; padding: 5px; border-radius: 50%; background: var(--accent); color: var(--ink) }
+.skin-card[data-skin=Silver] .mini-transport { box-shadow: none }
+.skin-card[data-skin=Arcade] .mini-transport svg:nth-child(2) { border-radius: 2px; background: var(--highlight) }
+main[data-motion=true] .skin-card:is(:hover, [aria-pressed=true]) .mini-meter i { animation-name: level; animation-duration: .8s; animation-direction: alternate; animation-iteration-count: infinite }
+@media (max-width: 470px) {
+  .skin-gallery { grid-template-columns: 1fr 1fr }
+  .mini-meter { height: 24px }
+  .miniature { padding: 6px; gap: 4px }
+  .skin-gallery { gap: 7px }
+}

@@ -1,4 +1,5 @@
 import { bands, type Profile } from './model'
+import { saturationCurve, stages, toneSettings } from './sound'
 import { StreamSession } from './stream'
 
 export class Player {
@@ -12,7 +13,19 @@ export class Player {
     filter.Q.value = 1.2
     return filter
   })
+  private toneFilters = stages.map(([type, frequency, q]) => {
+    const filter = this.context.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = frequency
+    filter.Q.value = q
+    return filter
+  })
+  private trim = this.context.createGain()
+  private dry = this.context.createGain()
+  private wet = this.context.createGain()
+  private saturation = this.context.createWaveShaper()
   private gain = this.context.createGain()
+  private parameters = new Map<AudioParam, number>()
   readonly stream: StreamSession
   private limit = 0
   private clearOnChange = true
@@ -29,7 +42,18 @@ export class Player {
     const source = this.context.createMediaElementSource(this.audio)
     let node: AudioNode = source
     for (const filter of this.filters) node = node.connect(filter)
-    node.connect(this.gain).connect(this.analyzer).connect(this.context.destination)
+    for (const filter of this.toneFilters) node = node.connect(filter)
+    node.connect(this.trim)
+    this.saturation.curve = saturationCurve()
+    this.trim.connect(this.dry).connect(this.gain)
+    this.trim.connect(this.saturation).connect(this.wet).connect(this.gain)
+    this.gain.connect(this.analyzer).connect(this.context.destination)
+  }
+  private smooth(param: AudioParam, target: number) {
+    if (this.parameters.get(param) === target) return
+    if (this.parameters.has(param)) param.setTargetAtTime(target, this.context.currentTime, .012)
+    else param.value = target
+    this.parameters.set(param, target)
   }
   apply(profile: Profile) {
     if (this.audio.defaultPlaybackRate !== profile.rate) this.audio.defaultPlaybackRate = profile.rate
@@ -39,10 +63,15 @@ export class Player {
     this.limit = limit
     this.clearOnChange = profile.clearOnChange
     this.filters.forEach((filter, i) => {
-      filter.gain.value = profile.eq ? profile.gains[i] : 0
+      this.smooth(filter.gain, profile.eq ? profile.gains[i] : 0)
     })
+    const tone = toneSettings(profile)
+    this.toneFilters.forEach((filter, i) => this.smooth(filter.gain, tone.gains[i]))
+    this.smooth(this.trim.gain, 10 ** (tone.trim / 20))
+    this.smooth(this.dry.gain, 1 - tone.wet)
+    this.smooth(this.wet.gain, tone.wet)
     const db = profile.eq ? profile.preamp : 0
-    this.gain.gain.value = profile.muted ? 0 : profile.volume * 10 ** (db / 20)
+    this.smooth(this.gain.gain, profile.muted ? 0 : profile.volume * 10 ** (db / 20))
   }
   stop(clear = true) {
     this.audio.pause()

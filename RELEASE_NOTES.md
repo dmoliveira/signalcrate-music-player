@@ -1,3 +1,13 @@
+# SignalCrate v0.6.0
+
+- 🪟 **Pop out player** opens a compact remote for the current stream. Expand it for the spectrum and the next track. Dock it or close the window to keep listening in the main tab.
+- 🎨 **Amber, Lagoon and Arcade** join Graphite, Silver and Ultraviolet. Preview all six, pick your visualizer independently and keep the same look in the mini player. Menus, hints and controls follow the skin.
+- 🎛️ **Sound** adds Rock, Calm, Acoustic, Club and Tape filters with adjustable strength. Eight EQ presets, custom saved curves and a reset button give you finer control.
+- 🔎 Search handles accents, punctuation, out-of-order words and typos. Press Enter to play the best match.
+- 🗂️ Use **Library → Select tracks** to collect a range or a whole search across playlists. Duplicate, sort, rename and delete lists without affecting the originals on disk. Refreshing a share now updates its original playlist even while another is open.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.6.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.5.0
 
 - 📁 Choose **Music sources → Open local player** to connect to a running Mac launcher. The launcher opens top-level tracks while it scans subfolders. Stop the launcher from Music sources.

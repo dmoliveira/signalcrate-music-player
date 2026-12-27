@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Skin } from './model'
 
 const colors: Record<Skin, string> = {
-  Graphite: '#b2fb28', Silver: '#2477f6', Ultraviolet: '#ff68ed'
+  Graphite: '#b2fb28', Silver: '#2477f6', Ultraviolet: '#ff68ed',
+  Amber: '#ffb451', Lagoon: '#57e5d6', Arcade: '#7ff579'
 }
 
 // Keep the hotspot at the tip. The extra bars sit behind the pointer, away from the target.

@@ -1,7 +1,7 @@
 /* The pointer stays native: the browser owns its hotspot and text-selection behavior. */
 @media (pointer: fine) {
   main[data-cursor="true"] { cursor: var(--cursor, auto) }
-  main[data-cursor="true"] :is(button:enabled, select:enabled, a, label, input[type="checkbox"]) {
+  main[data-cursor="true"] :is(button:enabled, a, label, input[type="checkbox"]) {
     cursor: var(--cursor-active, pointer)
   }
   main[data-cursor="true"] .timeline input:enabled { cursor: ew-resize }

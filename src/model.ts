@@ -1,4 +1,6 @@
-export const skins = ['Graphite', 'Silver', 'Ultraviolet'] as const
+import { colors, type Tone } from './sound.ts'
+
+export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'Arcade'] as const
 export type Skin = typeof skins[number]
 export type Motion = 'system' | 'always' | 'off'
 export const bands = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
@@ -7,6 +9,9 @@ export const presets = {
   Warm: [3, 3, 2, 1, 0, 0, 0, -1, -1, -2],
   'Vocal clarity': [-2, -2, -1, 0, 1, 2, 3, 2, 1, 0],
   'Bass boost': [5, 4, 3, 1, 0, 0, 0, 0, 0, 0],
+  'Treble lift': [-1, -1, 0, 0, 0, 1, 1, 2, 3, 3],
+  'Deep cut': [-5, -4, -2, -1, 0, 0, 0, 0, 0, 0],
+  'Loudness': [4, 3, 2, 0, -1, -1, 0, 1, 2, 3],
   'Late night': [-4, -3, -2, 0, 1, 2, 2, 0, -1, -2]
 }
 export type Track = {
@@ -34,6 +39,10 @@ export type Profile = {
   preset: string
   gains: number[]
   preamp: number
+  savedEQ: { name: string; gains: number[]; preamp: number }[]
+  tone: Tone
+  amount: number
+  folderLists: { folder: string; list: string }[]
   showEq: boolean
   showQueue: boolean
   ribbon: boolean
@@ -69,8 +78,19 @@ export function restoreProfile(profile: Profile): Profile {
   const requests = [...new Set(keep(profile.requests))]
   const queued = new Set(requests)
   const remaining = profile.remaining ?? (current ? active.tracks.slice(active.tracks.indexOf(current) + 1) : [])
+  // Older versions added a folder to the playlist selected during the initial import.
+  const byId = new Map(profile.tracks.map(track => [track.id, track.folder]))
+  const folderLists = profile.folderLists ?? profile.folders.flatMap(folder => {
+    const list = profile.lists.find(item => item.tracks.some(id => byId.get(id) === folder))
+    return list ? [{ folder, list: list.id }] : []
+  })
   return {
     ...profile,
+    folderLists,
+    skin: skins.includes(profile.skin) ? profile.skin : 'Graphite',
+    savedEQ: Array.isArray(profile.savedEQ) ? profile.savedEQ : [],
+    tone: Object.hasOwn(colors, profile.tone) ? profile.tone : 'Off',
+    amount: Number.isFinite(profile.amount) ? Math.max(0, Math.min(profile.amount, 100)) : 75,
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
     clearOnChange: profile.clearOnChange !== false,
     includeSubfolders: profile.includeSubfolders !== false,
@@ -92,6 +112,7 @@ export function newProfile(name: string): Profile {
     animations: 'system', themedCursor: true, compact: false, rate: 1,
     favorites: [], requests: [], remaining: [], history: [],
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
+    savedEQ: [], tone: 'Off', amount: 75, folderLists: [],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []
   }
@@ -128,12 +149,15 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
     added.push(track.id)
     all.set(track.id, track)
   }
+  const linked = folder && profile.folders.includes(folder)
+  const target = linked ? profile.folderLists.find(item => item.folder === folder)?.list : profile.list
+  const folderLists = folder && !linked
+    ? [...profile.folderLists, { folder, list: profile.list }] : profile.folderLists
   const lists = profile.lists.map(list => {
     const ids = list.tracks.filter(id => !removed.has(id))
-    if (list.id === profile.list) {
+    if (list.id === target) {
       const present = new Set(ids)
-      const refreshing = folder && list.tracks.some(id => all.get(id)?.folder === folder)
-      const candidates = refreshing ? added : [...found]
+      const candidates = linked ? added : [...found]
       ids.push(...candidates.filter(id => !present.has(id)))
     }
     return { ...list, tracks: ids }
@@ -142,17 +166,13 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
   const keep = (ids: string[]) => ids.filter(id => !removed.has(id))
   const current = profile.current && !removed.has(profile.current) ? profile.current : undefined
   const remaining = keep(profile.remaining)
-  if (current && profile.playingList === profile.list) {
-    const addedIds = new Set(added)
-    const list = lists.find(item => item.id === profile.list)!
-    for (const id of list.tracks) {
-      if (addedIds.has(id) && (!profile.playingFolder || trackFolder(all.get(id)!) === profile.playingFolder)) {
-        remaining.push(id)
-      }
+  if (current && (profile.playingList === target || profile.playingList === 'library')) {
+    for (const id of added) {
+      if (!profile.playingFolder || trackFolder(all.get(id)!) === profile.playingFolder) remaining.push(id)
     }
   }
   return {
-    ...profile, tracks: [...all.values()], lists, folders, current, position: current ? profile.position : 0,
+    ...profile, folderLists, tracks: [...all.values()], lists, folders, current, position: current ? profile.position : 0,
     playingFolder: current ? profile.playingFolder : undefined,
     favorites: keep(profile.favorites), history: keep(profile.history), requests: keep(profile.requests), remaining
   }

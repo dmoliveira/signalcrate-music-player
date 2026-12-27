@@ -1,6 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { bands, formatTime, presets, type Profile } from './model'
-import { Minus, Plus, SlidersVertical } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { formatTime, type Profile } from './model'
 
 export function TrackTitle({ title }: { title: string }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -15,10 +14,10 @@ export function TrackTitle({ title }: { title: string }) {
     const resize = new ResizeObserver(measure)
     resize.observe(text)
     measure()
-    void document.fonts.ready.then(measure)
+    void text.ownerDocument.fonts.ready.then(measure)
     return () => resize.disconnect()
   }, [title])
-  return <strong title={title}><span key={title} ref={ref}>{title}</span></strong>
+  return <strong data-tip={title}><span key={title} ref={ref}>{title}</span></strong>
 }
 
 export function Meter({ analyzer, ribbon, motion, skin }: {
@@ -28,12 +27,15 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
   useEffect(() => {
     const element = canvas.current!
     const context = element.getContext('2d')!
+    const win = element.ownerDocument.defaultView ?? window
+    if (!element.ownerDocument.defaultView) return
     const data = new Uint8Array(analyzer?.frequencyBinCount ?? 1024)
     const signal = new Uint8Array(analyzer?.fftSize ?? 2048)
     let frame = 0
     const bars = element.closest('.deck')?.querySelectorAll<HTMLElement>('.logo-bars i')
     const player = element.closest<HTMLElement>('.player')
-    const accent = getComputedStyle(element).getPropertyValue('--accent')
+    let accent = ''
+    let highlight = ''
     const active = () => !!analyzer && motion
     const columns = 24
     const peaks = new Float32Array(columns)
@@ -44,9 +46,11 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
       Math.max(1, Math.round(32 * (16000 / 32) ** (i / columns) / binSize)))
     let last = 0
     function draw() {
+      // A detached window can lose its browsing context before React runs cleanup.
+      if (!element.isConnected || !element.ownerDocument.defaultView) return
       const width = element.clientWidth
       const height = element.clientHeight
-      const scale = devicePixelRatio
+      const scale = win.devicePixelRatio
       if (element.width !== Math.round(width * scale) || element.height !== Math.round(height * scale)) {
         element.width = Math.round(width * scale)
         element.height = Math.round(height * scale)
@@ -82,15 +86,19 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
             const y = height / 2 + sample * height * 0.38 + Math.sin(i / 20 + line * 0.18 + (active() ? performance.now() / 540 : 0)) * (line + 1)
             context.lineTo(x, y)
           }
-          context.strokeStyle = line < 6 ? accent : '#72efe8'
+          context.strokeStyle = line < 6 ? accent : highlight
           context.globalAlpha = 0.25 + line / 24
           context.stroke()
         }
         context.globalAlpha = 1
       } else {
-        context.fillStyle = accent
+        const gradient = context.createLinearGradient(0, height, 0, 0)
+        gradient.addColorStop(0, accent)
+        gradient.addColorStop(.55, accent)
+        gradient.addColorStop(1, highlight)
+        context.fillStyle = gradient
         const size = width / columns
-        const ticks = Math.floor(height / 5)
+        const ticks = Math.max(1, Math.floor(height / 5))
         for (let i = 0; i < columns; i++) {
           const lit = Math.max(1, Math.round(levels[i] * ticks))
           const peak = Math.round(peaks[i] * ticks)
@@ -105,10 +113,14 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
         }
         context.globalAlpha = 1
       }
-      if (active()) frame = requestAnimationFrame(draw)
+      if (active()) frame = win.requestAnimationFrame(draw)
     }
     function refresh() {
-      cancelAnimationFrame(frame)
+      if (win.closed || !element.ownerDocument.defaultView) return
+      const style = win.getComputedStyle(element)
+      accent = style.getPropertyValue('--accent')
+      highlight = style.getPropertyValue('--highlight')
+      win.cancelAnimationFrame(frame)
       data.fill(0)
       levels.fill(0)
       peaks.fill(0)
@@ -120,7 +132,7 @@ export function Meter({ analyzer, ribbon, motion, skin }: {
     const resize = new ResizeObserver(refresh)
     resize.observe(element)
     return () => {
-      cancelAnimationFrame(frame)
+      if (!win.closed) win.cancelAnimationFrame(frame)
       resize.disconnect()
       player?.style.removeProperty('--energy')
     }
@@ -138,12 +150,15 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
   useEffect(() => {
     const element = canvas.current!
     const ctx = element.getContext('2d')!
-    const colors = getComputedStyle(element)
-    const accent = colors.getPropertyValue('--accent')
-    const quiet = colors.getPropertyValue('--quiet')
+    const win = element.ownerDocument.defaultView ?? window
     function draw() {
+      // A detached window can lose its browsing context before React runs cleanup.
+      if (!element.isConnected || !element.ownerDocument.defaultView) return
+      const style = win.getComputedStyle(element)
+      const accent = style.getPropertyValue('--accent')
+      const quiet = style.getPropertyValue('--quiet')
       const { clientWidth: width, clientHeight: height } = element
-      const scale = devicePixelRatio
+      const scale = win.devicePixelRatio
       if (element.width !== Math.round(width * scale) || element.height !== Math.round(height * scale)) {
         element.width = Math.round(width * scale)
         element.height = Math.round(height * scale)
@@ -184,64 +199,3 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
       style={{ left: preview * 100 + '%' }}>{formatTime(preview * duration)}</span>}
   </div>
 }
-
-export const Equalizer = memo(function Equalizer({ profile, update }: {
-  profile: Profile; update: (changes: Partial<Profile>) => void
-}) {
-  const [expanded, expand] = useState(false)
-  const values = [profile.preamp, ...profile.gains]
-  const set = (index: number, value: number) => {
-    const gain = Math.max(-12, Math.min(12, value))
-    if (index === 0) update({ preamp: gain, preset: 'Custom' })
-    else update({ gains: profile.gains.map((v, i) => i === index - 1 ? gain : v), preset: 'Custom' })
-  }
-  return <section className="panel eq" aria-label="Equalizer">
-    <div className="panel-title"><SlidersVertical size={17} /><h2>Equalizer</h2>
-      <button className="toggle" role="switch" aria-checked={profile.eq} aria-label="Equalizer enabled"
-        onClick={() => update({ eq: !profile.eq })}><span /></button>
-      <select aria-label="Equalizer preset" value={profile.preset} onChange={event => {
-        const name = event.target.value as keyof typeof presets
-        update({ preset: name, gains: [...presets[name]], preamp: 0, eq: true })
-      }}>
-        {profile.preset === 'Custom' && <option disabled>Custom</option>}
-        {Object.keys(presets).map(name => <option key={name}>{name}</option>)}
-      </select>
-      <button title="Fine adjustments" aria-label="Fine adjustments" aria-pressed={expanded}
-        onClick={() => expand(!expanded)}><SlidersVertical /></button>
-    </div>
-    <div className={'sliders' + (profile.eq ? '' : ' bypass')}>
-      <canvas className="curve" aria-hidden="true" ref={element => {
-        if (!element) return
-        const ctx = element.getContext('2d')!
-        const width = element.clientWidth
-        const height = element.clientHeight
-        element.width = Math.round(width * devicePixelRatio)
-        element.height = Math.round(height * devicePixelRatio)
-        ctx.scale(devicePixelRatio, devicePixelRatio)
-        ctx.strokeStyle = getComputedStyle(element).getPropertyValue('--accent')
-        ctx.lineWidth = 1.5
-        ctx.beginPath()
-        profile.gains.forEach((gain, i) => {
-          const x = (i + 1.5) * width / 11
-          const y = height / 2 - gain * (height - 9) / 24
-          ctx.lineTo(x, y)
-        })
-        ctx.stroke()
-      }} />
-      {values.map((value, i) => {
-        const frequency = bands[i - 1]
-        const label = !i ? 'Preamp' : frequency >= 1000 ? frequency / 1000 + 'k' : String(frequency)
-        return <div key={i} className="band">
-          <input type="range" min="-12" max="12" step="0.5" aria-label={i ? frequency + ' Hz' : label}
-            aria-valuetext={value + ' dB'} value={value} onDoubleClick={() => set(i, 0)}
-            onChange={event => set(i, event.target.valueAsNumber)} />
-          <span>{label}</span><output>{value > 0 ? '+' : ''}{value}<small> dB</small></output>
-          {expanded && <div className="adjust">
-            <button aria-label={'Lower ' + label} onClick={() => set(i, value - 0.5)}><Minus /></button>
-            <button aria-label={'Raise ' + label} onClick={() => set(i, value + 0.5)}><Plus /></button>
-          </div>}
-        </div>
-      })}
-    </div>
-  </section>
-})
