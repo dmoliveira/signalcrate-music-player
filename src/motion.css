@@ -1,13 +1,24 @@
 /* The pointer stays native: the browser owns its hotspot and text-selection behavior. */
 @media (pointer: fine) {
-  main[data-cursor="true"] { cursor: var(--cursor, auto) }
+  main[data-cursor="true"], main[data-cursor="true"] dialog { cursor: var(--cursor, auto) }
+  main[data-cursor="true"] .room.panorama .show-controls { cursor: none }
+  .pointer-meter {
+    pointer-events: none; position: fixed; z-index: 2147483646; left: 0; top: 0;
+    transform: translate3d(-40px,-40px,0); width: 10px; height: 10px; display: flex;
+    align-items: end; justify-content: space-between; color: var(--accent);
+    filter: drop-shadow(0 1px 1px #02061355); user-select: none;
+  }
+  .pointer-meter i {
+    display: block; width: 2px; height: 10px; background: currentColor;
+    box-shadow: 0 0 0 1px #101421; border-radius: 2px; transform-origin: 50% 100%;
+  }
   main[data-cursor="true"] :is(button:enabled, a, label, input[type="checkbox"]) {
     cursor: var(--cursor-active, pointer)
   }
   main[data-cursor="true"] .timeline input:enabled { cursor: ew-resize }
   main[data-cursor="true"] .band input { cursor: ns-resize }
   main[data-cursor="true"] .volume input { cursor: ew-resize }
-  main[data-cursor="true"] input:is([type="text"], [name="name"], :not([type])) { cursor: text }
+  main[data-cursor="true"] input:is([type="text"], [type="search"], [name="name"], :not([type])) { cursor: text }
   main[data-cursor="true"] li[draggable="true"] .row { cursor: grab }
   main[data-cursor="true"] li[draggable="true"] .row:active { cursor: grabbing }
 }

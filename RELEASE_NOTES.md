@@ -1,3 +1,18 @@
+# SignalCrate v0.10.0
+
+- 🗃️ **Playback cache** shows memory by track, audio buffered ahead and retry activity. Clear an earlier song, release all earlier tracks, empty the cache or turn it off. The default stays at 8 MiB per tab with automatic clearing on track change. The ceiling is now 128 MiB.
+- 📡 **Mounted folders** can use 128 KiB, 512 KiB or 1 MiB reads. The default 512 KiB setting used 16 range requests for an 8 MiB sequential test, down from 64. This measured request counts on the same fixture. Network speed depends on the share.
+- 🧭 **Playback recovery** retries unfinished reads once, reconnects a discarded worker to its owning tab, and cancels unused requests after a skip. Drag the waveform to preview and release to seek once.
+- 🌌 **Aurora** brings sound-reactive light to the deck and mini player. Open the listening room with **V**, choose **Aurora**, then press **H** for a view of the lake without controls. Click anywhere to bring them back.
+- 🖱️ The themed cursor has a crisp tip and a tiny equalizer that responds to movement and clicks. It settles at rest and follows reduced-motion settings.
+- 🎛️ **Up next** supports reordering, removing, clearing, saving and undoing queue edits. Your source playlist stays intact.
+- 🔁 Use **Playback settings** or `[` and `]` to repeat a section. Press `\` or seek outside it to clear the loop.
+- 💾 Open **Profiles** to back up playlists, favorites, queue, sound presets, playback position and preferences. Restore opens a preview and creates a separate profile. Reconnect music on the destination device. The JSON contains relative filenames, so keep it private.
+
+Restart the Mac launcher with the new download for the mounted-folder changes. The cache limit covers encoded audio retained by SignalCrate. The browser and operating system manage their own playback buffers.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.10.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.9.0
 
 - 💿 Press **B** or choose **Browse** to explore folders and playlists as illustrated record sleeves. Find a collection by name or parent folder, then narrow its tracks with a second search.

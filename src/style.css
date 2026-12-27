@@ -140,7 +140,7 @@ time { white-space: nowrap; font-size: 14px; font-weight: 650; letter-spacing: .
 .progress time:last-child { color: var(--muted); text-align: right }
 .timeline { position: relative; flex: 1; min-width: 0; height: 36px; display: flex; align-items: center }
 .wave { display: block; height: 100%; width: 100%; min-width: 0 }
-.timeline input { margin: 0; position: absolute; left: -7px; width: calc(100% + 14px); height: 100%; opacity: 0 }
+.timeline input { touch-action: none; margin: 0; position: absolute; left: -7px; width: calc(100% + 14px); height: 100%; opacity: 0 }
 .seek-tip {
   position: absolute; bottom: 100%; transform: translate(-50%, -4px); pointer-events: none;
   border-radius: 6px; padding: 4px 8px; background: var(--inset); color: var(--text); border: 1px solid var(--line);
@@ -316,9 +316,7 @@ dialog .panel-title { padding: 0 0 10px; margin-bottom: 12px }
 form { margin-top: 14px }
 form input { flex: 1; min-width: 0 }
 .cache-link { font-variant-numeric: tabular-nums }
-.cache-setting, .cache-used { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 }
-.cache-used strong { font-size: 24px; color: var(--accent) }
-.cache-used span { color: var(--muted); font-size: 13px }
+.cache-setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 }
 .cache-setting input { width: 20px; height: 20px; accent-color: var(--accent) }
 .timer-options { display: flex; gap: 8px; flex-wrap: wrap }
 .details { display: flex; gap: 18px; align-items: center }

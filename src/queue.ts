@@ -1,4 +1,4 @@
-import { trackFolder, type Profile } from './model.ts'
+import { moveTrack, trackFolder, type Profile } from './model.ts'
 
 export function shuffled(ids: string[], random = Math.random) {
   const order = [...ids]
@@ -48,6 +48,24 @@ export function enqueue(profile: Profile, ids: string | string[], next: boolean)
     ...profile, requests: next ? [...incoming, ...requests] : requests,
     remaining: next ? remaining : [...remaining, ...incoming]
   }
+}
+
+export type Queue = Pick<Profile, 'requests' | 'remaining'>
+
+export function moveQueued(queue: Queue, from: number, to: number): Queue {
+  const ids = [...queue.requests, ...queue.remaining]
+  const moved = moveTrack(ids, from, to)
+  if (ids === moved) return queue
+  // Only the dragged track changes its priority when crossing the boundary.
+  let cut = queue.requests.length
+  if (from < cut && to >= cut) cut--
+  else if (from >= cut && to < cut) cut++
+  return { requests: moved.slice(0, cut), remaining: moved.slice(cut) }
+}
+
+export function removeQueued(queue: Queue, ids: ReadonlySet<string>): Queue {
+  const keep = (id: string) => !ids.has(id)
+  return { requests: queue.requests.filter(keep), remaining: queue.remaining.filter(keep) }
 }
 
 export function toggleShuffle(profile: Profile): Profile {

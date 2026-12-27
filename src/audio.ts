@@ -1,7 +1,7 @@
 import { fillImpulse, impact, impulseLength, spaceLevels, type Space } from './acoustics'
 import { bands, type Finish, type Profile } from './model'
 import { saturationCurve, stages, toneSettings } from './sound'
-import { StreamSession } from './stream'
+import { StreamSession, type CacheState } from './stream'
 
 export class Player {
   readonly audio = new Audio()
@@ -36,6 +36,8 @@ export class Player {
   private taps = new Map<Finish, AudioBuffer>()
   private parameters = new Map<AudioParam, number>()
   readonly stream: StreamSession
+  private rate = 1
+  private batch = 4
   private limit = 0
   private clearOnChange = true
   private file?: File | string
@@ -43,7 +45,7 @@ export class Player {
   private peaks = new Float32Array(320)
   private signal = new Float32Array(2048)
   private previousSample = -1
-  constructor(report: (bytes: number, cached: boolean) => void) {
+  constructor(report: (state: CacheState) => void) {
     this.stream = new StreamSession(report)
     this.audio.preload = 'metadata'
     this.audio.addEventListener('seeking', () => {
@@ -128,10 +130,13 @@ export class Player {
     click.start()
   }
   apply(profile: Profile) {
-    if (this.audio.defaultPlaybackRate !== profile.rate) this.audio.defaultPlaybackRate = profile.rate
-    if (this.audio.playbackRate !== profile.rate) this.audio.playbackRate = profile.rate
+    // Changing both rate properties on a playing WebKit stream can stall its clock.
+    this.rate = profile.rate
+    if (this.audio.src && this.audio.playbackRate !== this.rate) this.audio.playbackRate = this.rate
     const limit = profile.cacheMiB * 1024 * 1024
-    if (this.limit !== limit) this.stream.resize(limit)
+    if (this.limit !== limit || this.batch !== profile.networkBlocks) this.stream.resize(limit, profile.networkBlocks)
+    if (!this.clearOnChange && profile.clearOnChange) this.stream.trim()
+    this.batch = profile.networkBlocks
     this.limit = limit
     this.clearOnChange = profile.clearOnChange
     this.filters.forEach((filter, i) => {
@@ -166,7 +171,9 @@ export class Player {
     this.stop(this.clearOnChange)
     this.file = file
     this.id = id
-    this.audio.src = this.stream.open(file, id, this.limit, this.clearOnChange, direct)
+    if (this.audio.defaultPlaybackRate !== this.rate) this.audio.defaultPlaybackRate = this.rate
+    this.audio.src = this.stream.open(file, id, this.limit, this.batch, this.clearOnChange, direct)
+    if (this.audio.playbackRate !== this.rate) this.audio.playbackRate = this.rate
     if (position > 0) this.audio.currentTime = position
     return this.audio.play()
   }

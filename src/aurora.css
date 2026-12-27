@@ -1,0 +1,76 @@
+/* A full-bleed sky in the room and a night background in the smaller scopes. */
+main[data-skin] .visual:has([data-visual=Aurora]) {
+  background: radial-gradient(ellipse at 40% 120%,color-mix(in srgb,var(--accent) 22%,#061228),#030817 84%);
+  padding: 0;
+}
+.room-actions { display: flex; justify-self: end; gap: 8px }
+.room-layout[hidden] { display: none }
+.room.panorama .room-wordmark, .panorama .room-footer strong { color: #f5fbff }
+.room.panorama .room-footer { color: #c2d6ea; border-color: #dcedff29 }
+main[data-skin=Silver] .panorama :is(.room-footer button span,.room-wordmark svg) { color: #9feaff }
+main[data-skin=Silver] .panorama .room-footer button:hover { background: #3682cc52 }
+.aurora-sky { position: fixed; z-index: -1; inset: 0; pointer-events: none; background: #020619 }
+.room.panorama .show-controls {
+  position: fixed; inset: 0; display: flex; align-items: end; padding-bottom: 24px; width: 100%; height: 100%;
+  background: transparent; outline: none; cursor: none;
+}
+.show-controls span { border-radius: 24px; background: #05162ede; color: white; padding: 12px 22px; opacity: 0 }
+.show-controls:focus-visible span { opacity: 1 }
+.panorama .room-stage { display: flex; align-items: end; justify-content: center; padding: 24px 0 }
+main[data-finish] .room.panorama .room-info {
+  max-width: 890px; padding: 14px 22px 12px; display: grid; align-items: center;
+  grid-template-areas: "art state controls volume" "art title controls volume" "art artist controls volume" "time time time time";
+  grid-template-columns: 76px minmax(0,1fr) auto 15%; column-gap: 18px;
+}
+main[data-finish=Classic] .panorama .room-info {
+  background: color-mix(in srgb,var(--base) 89%,transparent); border-radius: 20px;
+  border: 1px solid #ffffff4d; box-shadow: 0 12px 24px #02071355;
+}
+.sky-cover { grid-area: art; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14%; box-shadow: 0 2px 8px #0004 }
+.panorama .room-state { grid-area: state; font-size: 10px; letter-spacing: .16em; gap: 7px }
+.panorama .room-state i { height: 6px; width: 6px }
+.panorama .room-state button { padding: 3px; min-height: 26px }
+.panorama .room-state svg { height: 16px; width: 16px }
+.panorama .room-info h2 { grid-area: title; font-size: 22px; margin: 2px 0 4px; letter-spacing: -.025em }
+.panorama .room-artist { grid-area: artist; font-size: 14px }
+.panorama .room-info :is(h2,.room-artist) { text-align: left; display: block; text-overflow: ellipsis; white-space: nowrap }
+.room.panorama .progress { grid-area: time; margin: 10px 0 0 }
+.panorama .controls { grid-area: controls; padding: 0; gap: 4px }
+.room.panorama .volume { grid-area: volume; margin: 0 }
+.panorama .room-footer { padding-top: 8px }
+@media (max-width: 995px) {
+  .room-views span { display: none }
+  .room-views button { padding-inline: 10px }
+  main[data-finish] .room.panorama .room-info {
+    grid-template-areas: "art state volume" "art title volume" "art artist volume" "time time time" "controls controls controls";
+    grid-template-columns: 68px minmax(0,1fr) 24%; max-width: 590px;
+  }
+  .panorama .controls { gap: 14px; justify-content: center; padding-top: 6px }
+}
+@media (max-width: 690px) {
+  .room-header { gap: 5px }
+  .panorama .room-header { grid-template-columns: auto auto; justify-content: space-between }
+  .panorama .room-wordmark { display: none }
+  .room-actions { gap: 4px }
+  .room-views button { padding-inline: 5px }
+  main[data-finish] .room.panorama .room-info {
+    grid-template-areas: "art state" "art title" "art artist" "time time" "controls controls" "volume volume";
+    grid-template-columns: 62px minmax(0,1fr); column-gap: 12px; padding: 10px 14px;
+  }
+  .panorama .room-info h2 { font-size: 19px; margin: 1px 0 }
+  .panorama .room-artist { font-size: 13px }
+  .panorama .controls { gap: 6px; justify-content: space-evenly }
+  .panorama .room-stage { padding-block: 12px }
+  .room.panorama .volume { margin: 6px 28px 0 0 }
+}
+@media (max-width: 380px) {
+  .room-views { gap: 0 }
+  .room-views button { min-width: 30px }
+  .room-actions .leave { padding: 6px }
+}
+@media (max-height: 490px) {
+  .panorama .room-footer { display: none }
+  .panorama .room-stage { padding-bottom: 0 }
+  .panorama .room-layout { padding-block: 6px }
+  .room.panorama .progress, .room.panorama .volume { margin-top: 0 }
+}

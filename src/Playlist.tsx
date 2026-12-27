@@ -1,10 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   ArrowDown, ArrowUp, Check, ListChecks, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
-  Play, Plus, Search, SkipForward, Trash2, X
+  Play, Plus, Search, SkipForward, Trash2, Undo2, X
 } from 'lucide-react'
 import { formatTime, moveTrack, trackFolder, type Profile, type Track } from './model'
-import { enqueue, selectTrack, toggleFavorite, updateList } from './queue'
+import { enqueue, moveQueued, removeQueued, selectTrack, toggleFavorite, updateList, type Queue } from './queue'
 import { watchSize } from './resize'
 import { matchTracks } from './search'
 import { Picker } from './Controls'
@@ -31,6 +31,11 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
   const favorites = useMemo(() => new Set(p.favorites), [p.favorites])
   const priority = useMemo(() => new Set(p.requests), [p.requests])
   const queued = p.requests.length + p.remaining.length
+  const [edit, setEdit] = useState<{ before: Queue; after: Queue; current?: string }>()
+  // Never restore a snapshot over a newly playing track or an updated queue.
+  const undo = edit && edit.current === p.current && edit.after.requests === p.requests &&
+    edit.after.remaining === p.remaining ? edit.before : undefined
+  const [dropTarget, setDropTarget] = useState<string>()
   const browse = view === 'playlist' || view === 'library'
   const library = useMemo(() => [...index.keys()], [index])
   const source = view === 'library' ? library : list.tracks
@@ -61,8 +66,15 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
   function playRow(id: string) {
     play(id, view === 'playlist' ? p.list : view, folder || undefined, resultIds)
   }
+  function editQueue({ requests, remaining }: Queue) {
+    if (requests === p.requests && remaining === p.remaining) return
+    const before = { requests: p.requests, remaining: p.remaining }
+    const after = { requests, remaining }
+    setEdit({ before, after, current: p.current })
+    update(prev => prev.requests === before.requests && prev.remaining === before.remaining ? { ...prev, ...after } : prev)
+  }
   function queueNext(ids: string[]) {
-    update(prev => enqueue(prev, ids, true))
+    editQueue(enqueue(p, ids, true))
     switchView('queue')
   }
   const allSelected = useMemo(() => !!selection && entries.length > 0 && entries.every(({ item }) =>
@@ -86,7 +98,8 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
   }
   const actions = actionId ? index.get(actionId) : undefined
   const ref = useRef<HTMLOListElement>(null)
-  const drag = useRef(-1)
+  const drag = useRef<string | undefined>(undefined)
+  const sortable = !selection && (view === 'playlist' || view === 'queue') && !search && !folder
   const [window, setWindow] = useState({ top: 0, height: 410, row: 54 })
   const first = Math.max(0, Math.min(entries.length - 1, Math.floor(window.top / window.row) - 6))
   const last = Math.ceil((window.top + window.height) / window.row) + 6
@@ -130,11 +143,12 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     }
   }, [p.list])
   function move(from: number, to: number) {
-    update(prev => updateList(prev, moveTrack(list.tracks, from, to)))
+    if (view === 'queue') editQueue(moveQueued(p, from, to))
+    else update(prev => updateList(prev, moveTrack(list.tracks, from, to)))
   }
   function remove(id: string) {
     if (view === 'playlist') update(prev => updateList(prev, list.tracks.filter(key => key !== id)))
-    if (view === 'queue') update({ requests: p.requests.filter(key => key !== id), remaining: p.remaining.filter(key => key !== id) })
+    if (view === 'queue') editQueue(removeQueued(p, new Set([id])))
     if (view === 'favorites') update(prev => toggleFavorite(prev, id))
     setActionId(undefined)
   }
@@ -144,7 +158,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     event.preventDefault()
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : row + (event.key === 'ArrowDown' ? 1 : -1)
     if (next < 0 || next >= entries.length) return
-    if (event.altKey && !selection && view === 'playlist' && !search && !folder) move(row, next)
+    if (event.altKey && sortable) move(row, next)
     const top = next * window.row
     if (top < element.scrollTop) element.scrollTop = top
     if (top + window.row > element.scrollTop + element.clientHeight) element.scrollTop = top + window.row - element.clientHeight
@@ -201,8 +215,24 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       </div>}
       <button aria-label="Select tracks" data-tip="Select tracks" disabled={!entries.length && !selection} aria-pressed={!!selection}
         onClick={() => { setActionId(undefined); if (selection) finish(); else select(new Set()) }}><ListChecks /></button>
-      {view === 'queue' && !search && !selection && <button onClick={() => update({ remaining: [], requests: [] })}>Clear queue</button>}
     </div>}
+    {view === 'queue' && !search && !selection && (!!queued || undo) &&
+      <div className="bulk queue-tools" role="group" aria-label="Queue tools">
+        <span>{priority.size ? priority.size + ' priority' : queued ? queued.toLocaleString() + ' queued' : 'Queue cleared'}</span>
+        {undo && <button aria-label="Undo queue edit" data-tip="Undo queue edit" onClick={() => {
+          update(prev => prev.requests === p.requests && prev.remaining === p.remaining ? { ...prev, ...undo } : prev)
+          setEdit(undefined)
+          resetScroll()
+        }}><Undo2 />Undo</button>}
+        {!!queued && <>
+          <button aria-label="Save queue" data-tip="Save the upcoming order to a playlist"
+            onClick={() => addTracks([...p.requests, ...p.remaining])}><ListPlus />Save</button>
+          <button aria-label="Clear queue" data-tip="Clear queue" onClick={() => {
+            editQueue({ requests: [], remaining: [] })
+            resetScroll()
+          }}><Trash2 />Clear</button>
+        </>}
+      </div>}
     {!selection && !!resultIds?.length && <div className="bulk search-actions" role="group" aria-label="Search actions">
       <button className="accent" aria-label="Play search results" onClick={() => playRow(resultIds[0])}><Play fill="currentColor" />Play</button>
       <button aria-label="Queue search results next" onClick={() => queueNext(resultIds)}><SkipForward />Play next</button>
@@ -241,6 +271,10 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
           addTracks([...selection])
           finish()
         }}><ListPlus /> Add</button>
+        {view === 'queue' && <button aria-label="Remove selected from queue" data-tip="Remove selected from queue"
+          disabled={!selection.size} onClick={() => { editQueue(removeQueued(p, selection)); finish(); resetScroll() }}>
+          <Trash2 />
+        </button>}
         {view === 'playlist' && <button aria-label="Remove selected" data-tip="Remove selected" disabled={!selection.size}
           onClick={() => removeSelected(true)}><Trash2 /></button>}
       </>}
@@ -277,12 +311,24 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
         const favorite = favorites.has(item.id)
         const marked = selection?.has(item.id)
         return <li key={item.id} aria-setsize={entries.length} aria-posinset={row + 1}
-          className={marked ? 'marked' : active ? 'active' : ''} draggable={!selection && view === 'playlist' && !search && !folder}
-          onDragStart={event => { drag.current = ordinal; event.dataTransfer.setData('text/plain', item.title) }}
-          onDragEnd={() => { drag.current = -1 }}
+          className={marked ? 'marked' : active ? 'active' : ''} draggable={sortable}
+          data-priority={view === 'queue' && priority.has(item.id) || undefined}
+          data-drop={dropTarget === item.id || undefined}
+          onDragStart={event => { drag.current = item.id; event.dataTransfer.setData('text/plain', item.title) }}
+          onDragOver={event => {
+            if (!sortable || !drag.current) return
+            event.preventDefault()
+            setDropTarget(item.id)
+          }}
+          onDragEnd={() => { drag.current = undefined; setDropTarget(undefined) }}
           onDrop={event => {
-            if (event.dataTransfer.files.length || search || folder || drag.current < 0) return
-            move(drag.current, ordinal)
+            if (!sortable || event.dataTransfer.files.length || !drag.current) return
+            event.preventDefault()
+            event.stopPropagation()
+            const from = entries.findIndex(entry => entry.item.id === drag.current)
+            if (from >= 0) move(from, ordinal)
+            drag.current = undefined
+            setDropTarget(undefined)
           }}>
           <button className="row" data-tip={item.path} data-row={row} aria-current={active ? 'true' : undefined}
             onKeyDown={event => keys(event, row)}
@@ -295,7 +341,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
               <small>{item.artist || item.path.split('/').slice(1, -1).join(' / ')}</small>
             </span>
             <span className={'row-source' + (available.has(item.id) ? '' : ' offline')}>
-              {available.has(item.id) ? item.source : 'Reconnect'}
+              {!available.has(item.id) ? 'Reconnect' : view === 'queue' && priority.has(item.id) ? 'Play next' : item.source}
             </span>
             <time>{formatTime(item.duration)}</time>
           </button>
@@ -321,13 +367,19 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       }
     }}>
       <div><strong>{actions.title}</strong><button aria-label="Close track actions" onClick={() => setActionId(undefined)}><X /></button></div>
-      {action(priority.has(actions.id) ? 'Move to front' : 'Play next', <SkipForward />, () => update(prev => enqueue(prev, actions.id, true)))}
-      {view !== 'queue' && action('Add to end of queue', <ListPlus />, () => update(prev => enqueue(prev, actions.id, false)))}
+      {action(priority.has(actions.id) ? 'Move to front' : 'Play next', <SkipForward />, () => editQueue(enqueue(p, actions.id, true)))}
+      {view !== 'queue' && action('Add to end of queue', <ListPlus />, () => editQueue(enqueue(p, actions.id, false)))}
       {action('Add to playlist', <ListPlus />, () => addTracks([actions.id]))}
       {action('Track details', <HardDrive />, () => aboutTrack(actions))}
-      {view === 'playlist' && !folder && !search && <>
-        {action('Move up', <ArrowUp />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) - 1), list.tracks[0] === actions.id)}
-        {action('Move down', <ArrowDown />, () => move(list.tracks.indexOf(actions.id), list.tracks.indexOf(actions.id) + 1), list.tracks.at(-1) === actions.id)}
+      {sortable && <>
+        {action('Move up', <ArrowUp />, () => {
+          const from = entries.findIndex(entry => entry.item.id === actions.id)
+          move(from, from - 1)
+        }, entries[0]?.item.id === actions.id)}
+        {action('Move down', <ArrowDown />, () => {
+          const from = entries.findIndex(entry => entry.item.id === actions.id)
+          move(from, from + 1)
+        }, entries.at(-1)?.item.id === actions.id)}
       </>}
       {view !== 'library' && action(view === 'queue' ? 'Remove from queue' : view === 'favorites' ? 'Remove from favorites' : 'Remove from playlist', <Trash2 />, () => remove(actions.id))}
     </div>}

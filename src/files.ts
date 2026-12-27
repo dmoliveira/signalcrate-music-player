@@ -13,7 +13,7 @@ export const folderPicker = (globalThis as typeof globalThis & {
 const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
 const collator = new Intl.Collator(undefined, { numeric: true })
 export const byPath = (a: Track, b: Track) => collator.compare(a.path, b.path)
-export function describe(path: string, folder?: string, file?: File): Track {
+export function describe(path: string, folder?: string, file?: Pick<File, 'size' | 'lastModified'>): Track {
   const name = path.split('/').pop()!
   const id = JSON.stringify([folder || '', path, folder ? 0 : file?.size, folder ? 0 : file?.lastModified])
   return { id, path, source: folder || 'Local files', folder, title: name.replace(supported, '').replace(/_+/g, ' ') }

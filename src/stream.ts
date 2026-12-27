@@ -1,7 +1,13 @@
+export const idleCache = {
+  bytes: 0, current: 0, earlier: 0, recent: [] as [string, number][],
+  hits: 0, reads: 0, retries: 0, pending: 0, streaming: false
+}
+export type CacheState = typeof idleCache
+
 const script = new URL('./audio-worker.js', document.baseURI)
 export function registerStreams() {
   if (!('serviceWorker' in navigator)) return
-  void navigator.serviceWorker.register(script, { type: 'module', scope: './' }).catch(() => {
+  void navigator.serviceWorker.register(script, { type: 'module', scope: './', updateViaCache: 'none' }).catch(() => {
     // File URLs remain available if workers are disabled or unsupported.
   })
 }
@@ -9,59 +15,98 @@ export function registerStreams() {
 export class StreamSession {
   private token?: string
   private worker?: ServiceWorker
+  private source?: { file: File | string; track: string; id: string; batch: number; limit: number }
   private url?: string
-  constructor(private report: (bytes: number, cached: boolean) => void) {
+  constructor(private report: (state: CacheState) => void) {
     navigator.serviceWorker?.addEventListener('message', this.message)
-    window.addEventListener('pagehide', this.dispose)
+    window.addEventListener('pagehide', this.pageHide)
   }
   private message = (event: MessageEvent) => {
-    if (event.source === this.worker && event.data?.action === 'cache' && event.data.token === this.token) {
-      this.report(event.data.bytes, true)
+    if (!this.token || event.data?.token !== this.token) return
+    if (event.data.action === 'restore' && event.ports[0]) {
+      if (this.source && event.source === this.controller()) {
+        try { event.ports[0].postMessage({ ...this.source, token: this.token }) }
+        catch { event.ports[0].postMessage(null) }
+      } else event.ports[0].postMessage(null)
+      return
+    }
+    if (event.source === this.worker && event.data.action === 'cache') {
+      const { bytes, current = bytes, earlier, recent, hits, reads, retries, pending } = event.data
+      this.report({ bytes, current, earlier: earlier || 0, recent: recent || [], hits: hits || 0,
+        reads: reads || 0, retries: retries || 0, pending: pending || 0, streaming: this.streaming })
     }
   }
-  open(file: File | string, track: string, limit: number, clear: boolean, direct: boolean) {
-    const controller = navigator.serviceWorker?.controller
-    if (!direct && controller?.scriptURL === script.href) {
-      this.token = crypto.randomUUID()
-      this.worker = controller
+  private controller() {
+    const current = navigator.serviceWorker?.controller
+    if (current?.scriptURL !== script.href) return
+    if (this.worker) this.worker = current
+    return current
+  }
+  private send(action: string, options = {}) {
+    if (!this.worker || !this.token) return
+    try {
+      this.controller()?.postMessage({ action, token: this.token, ...options })
+    } catch {
+      // An update may retire the old worker during a pause or track change.
+      this.report({ ...idleCache, streaming: this.streaming })
+    }
+  }
+  status() { this.send('status') }
+  open(file: File | string, track: string, limit: number, batch: number, clear: boolean, direct: boolean) {
+    const controller = this.controller()
+    if (!direct && controller) {
+      const token = crypto.randomUUID()
       const id = typeof file === 'string' ? file : JSON.stringify([track, file.size, file.lastModified])
       try {
-        controller.postMessage({ action: 'open', token: this.token, file, id, limit, clear })
-        return new URL('./stream/' + this.token, script).href
+        const source = { file, id, track, limit, batch }
+        controller.postMessage({ action: 'open', token, ...source, clear })
+        this.worker = controller
+        this.source = source
+        this.token = token
+        return new URL('./stream/' + token, script).href
       } catch {
         // Some browsers cannot transfer file references to the worker.
       }
     }
     this.disposeWorker()
-    this.report(0, false)
+    this.report(idleCache)
     if (typeof file === 'string') return file
     this.url = URL.createObjectURL(file)
     return this.url
   }
-  get streaming() { return !!this.worker && !this.url }
-  resize(limit: number) {
-    this.worker?.postMessage({ action: 'resize', token: this.token, limit })
+  get streaming() { return !!this.source && !this.url }
+  resize(limit: number, batch: number) {
+    if (this.source) Object.assign(this.source, { limit, batch })
+    this.send('resize', { limit, batch })
+  }
+  trim(track?: string) {
+    this.send(track ? 'evict' : 'trim', { track })
   }
   clear() {
-    this.worker?.postMessage({ action: 'clear', token: this.token })
-    this.report(0, this.streaming)
+    this.send('clear')
+    this.report({ ...idleCache, streaming: this.streaming })
   }
   close(clear: boolean) {
-    this.worker?.postMessage({ action: 'close', token: this.token, clear })
+    this.source = undefined
+    this.send('close', { clear })
     if (this.url) URL.revokeObjectURL(this.url)
     this.url = undefined
-    if (clear) this.report(0, false)
+    if (clear) this.report(idleCache)
   }
   private disposeWorker() {
-    this.worker?.postMessage({ action: 'dispose', token: this.token })
+    this.source = undefined
+    this.send('dispose')
     this.worker = undefined
     this.token = undefined
+  }
+  private pageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) this.dispose()
   }
   dispose = () => {
     if (this.url) URL.revokeObjectURL(this.url)
     this.url = undefined
     this.disposeWorker()
     navigator.serviceWorker?.removeEventListener('message', this.message)
-    window.removeEventListener('pagehide', this.dispose)
+    window.removeEventListener('pagehide', this.pageHide)
   }
 }

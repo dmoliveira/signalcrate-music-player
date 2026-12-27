@@ -1,6 +1,6 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  AudioLines, ChartNoAxesColumn, Disc3, Gem, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
+  AudioLines, ChartNoAxesColumn, Disc3, EyeOff, Gem, Heart, MountainSnow, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
   SkipForward, Volume2, VolumeX, X
 } from 'lucide-react'
 import { formatTime, type Profile } from './model'
@@ -10,7 +10,7 @@ import { watchSize } from './resize'
 import { Backdrop } from './Materials'
 import { Meter, Timeline } from './Display'
 
-const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem }
+const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem, Aurora: MountainSnow }
 
 // The ring samples the existing analyser. Only the open room has a running animation loop.
 function Halo({ analyzer, skin }: { analyzer?: AnalyserNode; skin: Profile['skin'] }) {
@@ -100,6 +100,12 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
   profile: Profile; update: UpdateProfile; playback: ReturnType<typeof usePlayback>; motion: boolean; close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const panorama = p.roomMode === 'Aurora'
+  const [quiet, setQuiet] = useState(false)
+  function showControls(show: boolean) {
+    setQuiet(!show)
+    dialog.current?.focus({ preventScroll: true })
+  }
   const { track, cover, engine, playing, duration, position, peaks, buffering, index } = playback
   const analyzer = playing && motion ? engine.current?.analyzer : undefined
   const next = index.get(p.requests[0] || p.remaining[0])
@@ -112,17 +118,31 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
     return () => target.close()
   }, [])
   if (!track) return null
-  return <dialog ref={dialog} className={'room' + (playing ? ' on-air' : '')} aria-label="Listening room" onCancel={close}
+  return <dialog ref={dialog} className={'room' + (playing ? ' on-air' : '') + (panorama ? ' panorama' : '')}
+    aria-label="Listening room" onCancel={event => {
+      if (quiet) { event.preventDefault(); showControls(true) }
+      else close()
+    }}
     onKeyDown={e => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).matches('input')) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (!e.repeat && playback.regionKey(e.key)) { e.preventDefault(); return }
+      if ((e.target as Element).matches('input')) return
       if (e.key.toLowerCase() === 'v' && !e.repeat) { e.stopPropagation(); close() }
+      else if (panorama && e.key.toLowerCase() === 'h' && !e.repeat) { e.preventDefault(); showControls(quiet) }
       else if (e.code === 'Space' && e.target === dialog.current) { e.preventDefault(); void playback.playPause() }
       else if (e.key === 'ArrowRight') playback.seek(position + 5)
       else if (e.key === 'ArrowLeft') playback.seek(position - 5)
     }}>
-    {p.finish === 'Glass' && <Backdrop />}
-    <img className="room-light" alt="" src={art} />
-    <div className="room-layout">
+    {panorama ? <div className="aurora-sky">
+      <Meter analyzer={analyzer} skin={p.skin} motion={motion} visual="Aurora" panorama />
+    </div> : <>
+      {p.finish === 'Glass' && <Backdrop />}
+      <img className="room-light" alt="" src={art} />
+    </>}
+    {quiet && <button className="show-controls" aria-label="Show controls" onClick={() => showControls(true)}>
+      <span>Show controls · H</span>
+    </button>}
+    <div className="room-layout" hidden={quiet}>
       <div className="room-header">
         <span className="room-wordmark"><Disc3 />SignalCrate</span>
         <div className="room-views" aria-label="Room visualizer" role="group">
@@ -132,10 +152,14 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
               onClick={() => update({ roomMode: mode })}><Icon /><span>{mode}</span></button>
           })}
         </div>
-        <button className="leave" aria-label="Close listening room" data-tip="Close · Esc" onClick={close}><X /></button>
+        <div className="room-actions">
+          {panorama && <button className="leave" aria-label="Hide controls" data-tip="Hide controls · H"
+            onClick={() => showControls(false)}><EyeOff /></button>}
+          <button className="leave" aria-label="Close listening room" data-tip="Close · Esc" onClick={close}><X /></button>
+        </div>
       </div>
       <div className="room-stage">
-        <div className="turntable" key={p.roomMode}>
+        {!panorama && <div className="turntable" key={p.roomMode}>
           {p.roomMode === 'Vinyl' ? <>
             <Halo analyzer={analyzer} skin={p.skin} />
             <div className="record">
@@ -146,8 +170,9 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
             <img alt="" src={art} />
             <Meter analyzer={analyzer} skin={p.skin} visual={p.roomMode} motion={motion} />
           </div>}
-        </div>
+        </div>}
         <div className="room-info">
+          {panorama && <img className="sky-cover" alt="" src={art} />}
           <div className="room-state"><i />{buffering ? 'Buffering' : playing ? 'Now playing' : 'Paused'}
             <button aria-label="Favorite current track" aria-pressed={favorite}
               onClick={() => update(prev => toggleFavorite(prev, track.id))}><Heart fill={favorite ? 'currentColor' : 'none'} /></button>
@@ -156,7 +181,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
           <div className="room-artist">{[track.artist, track.album].filter(Boolean).join(' · ') || track.source}</div>
           <div className="progress">
             <time>{formatTime(position)}</time>
-            <Timeline peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
+            <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
             <time>{formatTime(duration || undefined)}</time>
           </div>
           <div className="controls">

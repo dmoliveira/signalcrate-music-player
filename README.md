@@ -25,7 +25,7 @@
 
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
-3. Drag the waveform to seek. Hover for a time preview. Click the visualizer to cycle through **Spectrum**, **Ribbon** and **Prism**.
+3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism** and **Aurora**.
 4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
 5. Open **Skins** with the palette button. The main player, listening room and mini player share your material and color. Each profile saves its own choices.
 
@@ -37,7 +37,9 @@
 
 Choose Graphite, Silver, Ultraviolet, Amber, Lagoon or Arcade. Try **Silver + Liquid glass** for frosted controls and moving highlights, **Graphite + Titanium** for brushed metal, **Amber + Walnut** for a vintage receiver or **Silver + Ceramic** for molded keys. **Classic** restores the original finish on any skin.
 
-Existing profiles keep their previous visualizer and Classic finish. New profiles start in Graphite with Liquid glass and Prism. Set the themed cursor and animations separately. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile.
+Existing profiles keep their chosen visualizer, finish and color. New profiles start in Graphite with Liquid glass and Prism. On a mouse or trackpad, the themed pointer takes its color from your skin. A tiny meter responds to movement and clicks, then settles. The browser keeps the pointer tip at the exact click position.
+
+Set **Themed cursor** and **Animations** independently. **Follow system** respects reduced motion. **Always on** and **Off** override it for this profile. With motion off, the themed pointer stays still.
 
 **Button sounds** is optional. Turn it on to hear a different tap for each material. Taps follow player volume and mute. They stay out of the music effects and meters.
 
@@ -49,7 +51,13 @@ Existing profiles keep their previous visualizer and Classic finish. New profile
 
 Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum**, **Ribbon** and **Prism** show the album art above the live meter. Prism draws mirrored layers from the current track’s frequency levels. Each profile remembers its chosen view.
 
-Drag the waveform to seek, adjust the volume, save a favorite or click **Up next** to skip ahead. Press **Escape** or **V** to return to the playlist. Motion settings also apply here.
+Choose **Aurora** to watch the current spectrum light up a mountain lake in the colors of your skin. Press **H** or the eye button to hide the controls. Click anywhere, press **H** again or press **Escape** to bring them back. The main player and expanded pop-out have a smaller version of the moving lights.
+
+<p align="center">
+  <img src="docs/aurora.jpg" alt="Aurora listening room with a moonlit lake, audio-reactive curtains and a floating transport" width="1080">
+</p>
+
+Drag the waveform to seek, adjust the volume, save a favorite or click **Up next** to skip ahead. Press **Escape** with the controls visible or **V** to return to the playlist. Motion settings also apply here.
 
 <p align="center">
   <img src="docs/room.jpg" alt="Vinyl view with audio-reactive ring, cover art and playback controls" width="1080">
@@ -92,12 +100,20 @@ Once you have music, choose **Browse** at the bottom of the player or press **B*
 ## 🎛️ Make a queue
 
 - Open a track’s **…** menu to play it next, move it to the end of the queue or add it to another playlist. **Up next** shows the upcoming order. Select any entry to jump to it.
+- Drag upcoming tracks into place, use the track menu or press **Alt + ↑** or **Alt + ↓**. A **Play next** label marks priority entries. Moving a track into or out of that group changes its priority.
+- **Save** sends the upcoming order to a playlist. New playlists keep this order. Existing playlists receive tracks they do not already contain. Remove selected tracks or **Clear** the queue without changing the original playlist. **Undo** restores the most recent queue edit until playback advances or the queue changes again.
 - Click a heart to keep a track in **Favorites**. Open the Favorites tab to play them in order.
 - Use **Filter by folder** to browse a directory within a playlist. Start a track there to queue that folder. Select **All folders** and start a track to play across the entire playlist again.
-- Choose **1×** to change speed or set a sleep timer.
+- Choose **1×** to change speed, loop a section or set a sleep timer.
 - Click the profile name to create another profile. Each keeps its own playlists, favorites, queue, EQ, volume, skin and playback position.
 
 Use Space to play or pause, ← and → to seek five seconds, N and P to change songs, F to favorite, M to mute and / to search. Drag playlist rows to reorder them or use Alt + ↑ and Alt + ↓ on a focused row.
+
+### Repeat a section
+
+Open **Playback settings** with the speed button. Start a track, mark **A**, then mark **B** at least half a second later. SignalCrate returns to A and repeats that section. You can also set both marks while paused and press Play when ready.
+
+Use `[` and `]` to mark the points on the main player, in the listening room or in the pop-out. Use `\`, choose **Clear loop**, seek outside the completed loop or change tracks to clear the markers. The loop follows playback speed and stays local to this session. Browser seeking and network buffering can affect the exact transition.
 
 ## 📁 Play from a PC or NAS
 
@@ -124,13 +140,29 @@ The launcher listens on `127.0.0.1:4187` and serves only the folder chosen at st
 
 ## 🗃️ Playback cache
 
-Click the memory counter at the bottom of the player. The default limit is 8 MiB per tab and the cache clears on each track change. Choose Off, 1, 2, 4, 8, 16, 32 or 64 MiB. Turn off automatic clearing to reuse recently read chunks across tracks. **Clear cache** releases the retained chunks without deleting playlists or audio files.
+Click the memory counter at the bottom of the player. The default is **8 MiB per player tab**, cleared on track change. Choose **Off**, 1, 2, 4, 8, 16, 32, 64 or 128 MiB. The gauge separates the current song from earlier tracks. It also shows the time buffered ahead, blocks reused and any automatic retries.
 
-A service worker reads the selected file or Mac launcher stream in 128 KiB chunks. Audio chunks stay in memory. If the worker is unavailable, the player uses a direct file or stream URL. The browser and operating system manage their own playback buffers.
+- To keep memory use low, leave **Clear when changing tracks** on. You can change the cap while a song is playing.
+- For frequent replay, turn automatic clearing off. Release any of the four most recently cached earlier tracks individually, or use **Clear earlier** to keep only the current track.
+- **Clear cache** releases all retained audio. Further reads may fill the cache again. Set the cap to **Off** to keep it empty.
+
+<p align="center">
+  <img src="docs/cache.jpg" alt="Playback cache with per-track memory, buffered time and controls for releasing audio" width="900">
+</p>
+
+On the Mac launcher, **Network reads** combines adjacent 128 KiB blocks into a single request. Start with **512 KiB**. Choose **128 KiB** for frequent skips or **1 MiB** for longer sequential reads. A read can deliver the first block immediately. If the share stalls, SignalCrate tries once more from the first unfinished block. Use **Retry** to restart from the current position or skip to another song.
+
+A service worker keeps encoded audio blocks in RAM. The cap applies to those retained blocks. Current network requests, decoded audio and browser and operating system buffers are separate. If the browser unloads the worker, its cache disappears. The next read can reconnect to the active source in the same tab. If workers are unavailable, playback uses a direct file or stream URL.
 
 ## 🔊 What gets saved
 
-SignalCrate saves profiles and playlist metadata in IndexedDB, with a browser storage fallback. Existing profiles migrate automatically. Supported browsers can also keep folder handles in IndexedDB. Your audio files stay at their original locations. Clearing site data removes local profiles and saved permissions. Profiles share the current browser and device.
+SignalCrate saves profiles and playlist metadata in IndexedDB, with a browser storage fallback. Existing profiles migrate automatically. Supported browsers can also keep folder handles in IndexedDB. Your audio files stay at their original locations. Clearing site data removes local profiles and saved permissions. If another tab has saved a newer library, the older tab warns you before it can overwrite those changes. Back up anything you want from that tab, then reload.
+
+### Move a profile between the web player and the Mac launcher
+
+1. Click the profile name and choose **Back up**. Keep the JSON file private. It includes relative filenames, folder names, track metadata, playlists, favorites, recent history, the queue, playback position, your sound presets and preferences.
+2. In the destination player, open **Profiles → Restore** and select the backup (up to 24 MiB). Review the counts, choose a unique name and click **Restore copy**. Your current profile stays active.
+3. Switch to the restored profile, open **Music sources** and reconnect the same folders or files. Music, artwork, cached audio, folder permissions and temporary launcher addresses stay out of the backup.
 
 The browser decides which codecs it can play. For MP3, WAV, AAC, FLAC, Ogg and other formats, support varies by operating system. The waveform builds as you listen from the audio already being played. The seek bar works before the full waveform has been drawn.
 
@@ -152,4 +184,4 @@ The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](
 
 [by DMZ](https://dmoliveira.github.io/my-cv-public/cv/human/) · [GitHub](https://github.com/dmoliveira/signalcrate-music-player)
 
-See the [release notes](RELEASE_NOTES.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).
+See the [release notes](RELEASE_NOTES.md), [v0.10.0 verification and cache measurements](docs/validation-v0.10.0.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).

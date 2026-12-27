@@ -1,0 +1,73 @@
+dialog:has(.cache-panel) { width: min(468px, 95vw) }
+.cache-panel { font-size: 14px }
+.cache-panel p { font-size: 12.5px; line-height: 1.52; color: var(--muted); margin: 9px 0 0 }
+.cache-summary, .cache-stats, .cache-actions, .memory-legend :is(span,strong), .cache-stats strong, .earlier-tracks > div {
+  display: flex; align-items: center; gap: 8px;
+}
+.cache-summary, .cache-stats {
+  background: color-mix(in srgb, var(--inset) 86%, transparent);
+  border: 1px solid var(--line); padding: 13px 17px;
+}
+.cache-summary {
+  gap: 22px; border-radius: 18px 18px 0 0;
+  background: radial-gradient(circle at 12% 8%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 65%), var(--inset);
+}
+.memory-gauge {
+  width: 31%; flex-shrink: 0; aspect-ratio: 1; position: relative;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.memory-gauge svg { width: 100%; height: 100%; position: absolute; inset: 0; transform: rotate(-90deg) }
+.memory-gauge circle { stroke-width: 7.5; fill: none; stroke: var(--line) }
+.memory-gauge circle:nth-child(2), .memory-legend span:nth-of-type(2) i { stroke: var(--highlight); background: var(--highlight) }
+.memory-gauge circle:nth-child(3), .memory-legend span:first-of-type i { stroke: var(--accent); background: var(--accent) }
+.memory-gauge circle:last-child { stroke: var(--quiet); stroke-width: 1.7 }
+.memory-gauge strong { font-size: 24px; color: var(--accent); font-weight: 820; letter-spacing: -.95px }
+.memory-gauge small { font-size: 11px; color: var(--muted) }
+.memory-legend { flex: 1; display: grid; gap: 8px }
+.memory-legend strong { font-size: 16px; letter-spacing: -.35px }
+.memory-legend svg, .cache-stats svg { width: 18px; height: 18px; color: var(--accent) }
+.memory-legend span { color: var(--muted); font-size: 13px }
+.memory-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--line) }
+.memory-legend b { font-weight: 700; color: var(--text); margin-left: auto }
+.cache-stats {
+  flex-wrap: wrap; font-size: 12px; color: var(--muted); justify-content: space-between;
+  padding-block: 11px; border-top: 0; border-radius: 0 0 18px 18px; margin-bottom: 15px;
+}
+.cache-stats strong { color: var(--accent); gap: 5px }
+.cache-actions button { flex: 1; font-size: 13px; padding: 9px; border-radius: 13px }
+.cache-actions svg { width: 16px; height: 16px }
+.cache-panel .cache-setting { margin: 12px 0; font-weight: 610 }
+.cache-panel .cache-setting + p { margin-top: -5px }
+.earlier-tracks { border-block: 1px solid var(--line); padding: 10px 0; margin-bottom: 12px; font-size: 13px }
+.earlier-tracks > div { margin-top: 3px }
+.earlier-tracks span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.earlier-tracks small { color: var(--muted); font-size: 12px }
+.earlier-tracks button { min-width: 30px; min-height: 30px; padding: 4px }
+.earlier-tracks svg { width: 15px; height: 15px }
+main[data-motion=true] .memory-gauge circle { transition: stroke-dasharray .28s ease }
+.notice span { min-width: 0; overflow-wrap: anywhere }
+@media (max-width:460px) {
+  dialog:has(.cache-panel) { padding: 14px; max-height: 95dvh }
+  .cache-summary { padding: 11px 9px; gap: 11px }
+  .memory-legend { gap: 6px }
+  .memory-legend span { font-size: 12px; gap: 5px }
+  .memory-gauge strong { font-size: 19px }
+  .memory-gauge small { font-size: 10px }
+  .cache-stats { padding: 9px 11px; font-size: 11px }
+  .cache-actions button { padding: 8px 5px; font-size: 12px }
+}
+@media (max-width:360px) {
+  .memory-gauge strong { font-size: 16px }
+  .memory-gauge small { font-size: 9px }
+  .memory-legend span { font-size: 11px }
+  .cache-stats svg { display: none }
+  .cache-stats { font-size: 10px; gap: 5px; padding-inline: 8px }
+}
+@media (max-height: 660px) {
+  dialog:has(.cache-panel) { padding-block: 10px; max-height: 96dvh }
+  dialog:has(.cache-panel) .panel-title { margin-bottom: 8px; padding-bottom: 6px }
+  .cache-panel .cache-setting { margin-block: 8px }
+  .cache-panel p { font-size: 12px; line-height: 1.38 }
+  .cache-summary, .earlier-tracks { padding-block: 7px }
+  .cache-stats, .earlier-tracks { margin-bottom: 9px }
+}

@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Region } from './section'
+import { auroraScene } from './aurora'
 import { watchSize } from './resize'
 import { formatTime, type Profile } from './model'
 
@@ -19,7 +21,8 @@ export function TrackTitle({ title }: { title: string }) {
   return <strong data-tip={title}><span key={title} ref={ref}>{title}</span></strong>
 }
 
-export function Meter({ analyzer, visual, motion, skin }: {
+export function Meter({ analyzer, visual, motion, skin, panorama = false }: {
+  panorama?: boolean
   analyzer?: AnalyserNode; visual: Profile['visual']; motion: boolean; skin: Profile['skin']
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -44,21 +47,32 @@ export function Meter({ analyzer, visual, motion, skin }: {
     const edges = Array.from({ length: columns + 1 }, (_, i) =>
       Math.max(1, Math.round(32 * (16000 / 32) ** (i / columns) / binSize)))
     let last = 0
+    let aurora: ReturnType<typeof auroraScene> | undefined
     function draw() {
       // A detached window can lose its browsing context before React runs cleanup.
       if (!element.isConnected || !element.ownerDocument.defaultView) return
-      const width = element.clientWidth
-      const height = element.clientHeight
-      const scale = win.devicePixelRatio
-      if (element.width !== Math.round(width * scale) || element.height !== Math.round(height * scale)) {
-        element.width = Math.round(width * scale)
-        element.height = Math.round(height * scale)
+      const now = win.performance.now()
+      if (panorama && aurora && active() && now - last < 30) {
+        frame = win.requestAnimationFrame(draw)
+        return
       }
+      const cw = element.clientWidth, ch = element.clientHeight
+      if (!cw || !ch) return
+      // Bound the landscape buffers and work per frame on Retina and 4K displays.
+      const ratio = panorama ? Math.min(win.devicePixelRatio, 1.5, 1600 / cw, 1100 / ch) : win.devicePixelRatio
+      const dw = Math.max(1, Math.round(cw * ratio)), dh = Math.max(1, Math.round(ch * ratio))
+      if (element.width !== dw || element.height !== dh) {
+        element.width = dw
+        element.height = dh
+        aurora = undefined
+      }
+      const width = panorama ? dw : cw
+      const height = panorama ? dh : ch
+      const scale = panorama ? 1 : ratio
       context.setTransform(scale, 0, 0, scale, 0, 0)
       context.clearRect(0, 0, width, height)
       if (active()) {
         analyzer!.getByteFrequencyData(data)
-        const now = performance.now()
         const elapsed = Math.min(0.1, (now - last) / 1000)
         last = now
         for (let i = 0; i < columns; i++) {
@@ -75,7 +89,10 @@ export function Meter({ analyzer, visual, motion, skin }: {
           bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
         })
       }
-      if (visual === 'Prism') {
+      if (visual === 'Aurora') {
+        aurora ??= auroraScene(context, width, height, skin, panorama)
+        aurora(levels, active() ? last : 0)
+      } else if (visual === 'Prism') {
         prism(context, width, height, levels, accent, highlight, active() ? last : 0)
       } else if (visual === 'Ribbon') {
         if (active()) analyzer!.getByteTimeDomainData(signal)
@@ -140,17 +157,27 @@ export function Meter({ analyzer, visual, motion, skin }: {
       stop()
       player?.style.removeProperty('--energy')
     }
-  }, [analyzer, visual, motion, skin])
+  }, [analyzer, visual, motion, skin, panorama])
   return <canvas className="meter" data-visual={visual} ref={canvas} aria-hidden="true" />
 }
 
-export function Timeline({ peaks, position, duration, seek, skin }: {
+export function Timeline({ peaks, position, duration, seek, skin, buffered, region, label = 'Seek' }: {
+  region?: Region
+  label?: string
+  buffered: [number, number][]
   skin: Profile['skin']
   peaks: number[]; position: number; duration: number; seek: (value: number) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [preview, setPreview] = useState<number>()
-  const progress = duration ? Math.min(1, position / duration) : 0
+  const [draft, setDraft] = useState<number>()
+  const dragging = useRef(false)
+  const value = draft ?? position
+  const progress = duration ? Math.min(1, value / duration) : 0
+  function pointerTime(input: HTMLInputElement, x: number) {
+    const rect = input.parentElement!.getBoundingClientRect()
+    return Math.min(duration, Math.max(0, (x - rect.left) / Math.max(1, rect.width) * duration))
+  }
   useEffect(() => {
     const element = canvas.current!
     const ctx = element.getContext('2d')!
@@ -172,6 +199,14 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
       ctx.clearRect(0, 0, width, height)
       ctx.fillStyle = quiet
       ctx.fillRect(0, height / 2 - 1, width, 2)
+      if (duration) {
+        ctx.fillStyle = style.getPropertyValue('--highlight') || accent
+        ctx.globalAlpha = .62
+        for (const [start, end] of buffered) {
+          ctx.fillRect(width * start / duration, height / 2 - 1.5, width * (end - start) / duration, 3)
+        }
+        ctx.globalAlpha = 1
+      }
       ctx.fillStyle = accent
       ctx.fillRect(0, height / 2 - 1, width * progress, 2)
       const count = Math.min(peaks.length, Math.floor(width / 2))
@@ -188,18 +223,41 @@ export function Timeline({ peaks, position, duration, seek, skin }: {
     }
     draw()
     return watchSize(element, draw)
-  }, [peaks, progress, skin])
+  }, [peaks, progress, skin, duration, buffered])
   return <div className="timeline" onPointerMove={event => {
     if (!duration || event.pointerType === 'touch') return
     const { left, width } = event.currentTarget.getBoundingClientRect()
     setPreview(Math.min(1, Math.max(0, (event.clientX - left) / width)))
   }} onPointerLeave={() => setPreview(undefined)}>
     <canvas ref={canvas} className="wave" aria-hidden="true" />
-    <input type="range" aria-label="Seek" aria-valuetext={formatTime(position)} min={0} max={duration || 1}
-      step="0.1" value={position} disabled={!duration} onChange={event => seek(event.target.valueAsNumber)} />
+    {region && duration > 0 && <span className="region" aria-hidden="true" data-active={!!region.end}
+      style={{ left: region.start * 100 / duration + '%', width: ((region.end ?? region.start) - region.start) * 100 / duration + '%' }} />}
+    <input type="range" aria-label={label} aria-valuetext={formatTime(value)} min={0} max={duration || 1}
+      step="0.1" value={value} disabled={!duration}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return
+        // Use waveform coordinates even if the native thumb loses tracking in WebKit.
+        event.preventDefault()
+        event.currentTarget.focus({ preventScroll: true })
+        event.currentTarget.setPointerCapture(event.pointerId)
+        dragging.current = true
+        setDraft(pointerTime(event.currentTarget, event.clientX))
+      }}
+      onPointerMove={event => {
+        if (dragging.current && event.isPrimary) setDraft(pointerTime(event.currentTarget, event.clientX))
+      }}
+      onChange={event => { if (!dragging.current) seek(event.target.valueAsNumber) }}
+      onPointerUp={event => {
+        if (!dragging.current || !event.isPrimary) return
+        dragging.current = false
+        setDraft(undefined)
+        seek(pointerTime(event.currentTarget, event.clientX))
+      }}
+      onLostPointerCapture={() => { dragging.current = false; setDraft(undefined) }}
+      onBlur={() => { dragging.current = false; setDraft(undefined) }} />
     {duration > 0 && <i className="playhead" style={{ left: progress * 100 + '%' }} />}
-    {duration > 0 && preview !== undefined && <span className="seek-tip" aria-hidden="true"
-      style={{ left: preview * 100 + '%' }}>{formatTime(preview * duration)}</span>}
+    {duration > 0 && (preview !== undefined || draft !== undefined) && <span className="seek-tip" aria-hidden="true"
+      style={{ left: (draft !== undefined ? progress : preview!) * 100 + '%' }}>{formatTime(draft ?? preview! * duration)}</span>}
   </div>
 }
 

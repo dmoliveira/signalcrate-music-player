@@ -5,7 +5,7 @@ export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'A
 export type Skin = typeof skins[number]
 export const finishes = ['Classic', 'Glass', 'Titanium', 'Walnut', 'Ceramic'] as const
 export type Finish = typeof finishes[number]
-export const visuals = ['Spectrum', 'Ribbon', 'Prism'] as const
+export const visuals = ['Spectrum', 'Ribbon', 'Prism', 'Aurora'] as const
 export type Visual = typeof visuals[number]
 export const nextVisual = (current: Visual) => visuals[(visuals.indexOf(current) + 1) % visuals.length]
 export type Motion = 'system' | 'always' | 'off'
@@ -43,6 +43,7 @@ export type Profile = {
   volume: number
   muted: boolean
   cacheMiB: number
+  networkBlocks: 1 | 4 | 8
   clearOnChange: boolean
   repeat: 'Off' | 'All' | 'One'
   shuffle: boolean
@@ -78,7 +79,7 @@ export type Profile = {
   playingMatches?: string[]
   playingMix?: string
 }
-export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
+export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64, 128]
 
 export const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2]
 
@@ -116,6 +117,7 @@ export function restoreProfile(profile: Profile): Profile {
     tone: Object.hasOwn(colors, profile.tone) ? profile.tone : 'Off',
     amount: Number.isFinite(profile.amount) ? Math.max(0, Math.min(profile.amount, 100)) : 75,
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
+    networkBlocks: profile.networkBlocks === 1 || profile.networkBlocks === 8 ? profile.networkBlocks : 4,
     clearOnChange: profile.clearOnChange !== false,
     includeSubfolders: profile.includeSubfolders !== false,
     animations: motion === false || motion === 'off' ? 'off' : motion === 'always' ? 'always' : 'system',
@@ -133,7 +135,7 @@ export function newProfile(name: string): Profile {
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
     finish: 'Glass', taps: false, ambience: false, space: 'Studio', mix: 35,
-    cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
+    cacheMiB: 8, networkBlocks: 4, clearOnChange: true, includeSubfolders: true,
     animations: 'system', themedCursor: true, compact: false, rate: 1,
     favorites: [], requests: [], remaining: [], history: [],
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],

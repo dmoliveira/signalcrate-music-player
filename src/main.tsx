@@ -10,6 +10,9 @@ import { registerStreams } from './stream'
 import { exportM3U, importM3U, playlistLimit } from './m3u'
 import { ListeningRoom } from './ListeningRoom'
 import { BrowseMusic } from './Browser'
+import { LoopControls } from './LoopControls'
+import { ProfileBackup } from './ProfileBackup'
+import { CachePanel } from './CachePanel'
 import { Equalizer, SpacePanel } from './Equalizer'
 import { Backdrop, shine } from './Materials'
 import { Hints, Picker } from './Controls'
@@ -18,8 +21,8 @@ import { MiniPlayer, usePopout } from './Popout'
 import { Meter, Timeline, TrackTitle } from './Display'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
-import { cacheSizes, formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
-import { readLibrary, saveLibrary, type Library } from './storage'
+import { formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
+import { LibraryConflict, readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
 import { addToPlaylist, deletePlaylist, enqueue, toggleFavorite, toggleShuffle, updateList } from './queue'
 import { Playlist } from './Playlist'
@@ -32,6 +35,8 @@ import './skins.css'
 import './room.css'
 import './materials.css'
 import './browse.css'
+import './cache.css'
+import './aurora.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -54,8 +59,10 @@ function App({ initial }: { initial: Library }) {
     let cancelled = false
     void saveLibrary(library).then(() => {
       if (!cancelled) setError('')
-    }).catch(() => {
-      if (!cancelled) setError('Browser storage is unavailable. Changes will last only for this session.')
+    }).catch(reason => {
+      if (!cancelled) setError(reason instanceof LibraryConflict
+        ? 'Another tab saved changes. Back up this tab in Profiles before reloading the saved library.'
+        : 'Browser storage is unavailable. Back up your profile before closing this tab.')
     })
     return () => { cancelled = true }
   }, [library, adjusting])
@@ -67,12 +74,12 @@ function App({ initial }: { initial: Library }) {
       })
     }))
   }, [active.id])
-  function create(name: string) {
-    const profile = newProfile(name)
-    setLibrary(prev => ({ active: profile.id, profiles: [...prev.profiles, profile] }))
+  function create(name: string, copy?: Profile) {
+    const profile = copy ? { ...copy, name } : newProfile(name)
+    setLibrary(prev => ({ active: copy ? prev.active : profile.id, profiles: [...prev.profiles, profile] }))
   }
-  const cursors = usePointer(active.skin, active.themedCursor)
   const motion = active.animations === 'always' || (active.animations === 'system' && !reduced)
+  const cursors = usePointer(active.skin, active.themedCursor, motion)
   function beginDrag(event: React.PointerEvent<HTMLElement>) {
     const control = event.target as Element
     if (!control.matches('input[type=range]:enabled')) return
@@ -102,7 +109,7 @@ type Props = {
   update: UpdateProfile
   profiles: Profile[]
   select: (id: string) => void
-  create: (name: string) => void
+  create: (name: string, copy?: Profile) => void
   error: string
   motion: boolean
 }
@@ -175,8 +182,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   useEffect(() => { if (!track) setRoom(false) }, [track])
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (modal || room || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-        (event.target instanceof Element && event.target.closest('input, [role=combobox][aria-expanded=true]'))) return
+      if (modal || room || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      if (!event.repeat && !(event.target as Element)?.closest?.('input:not([type=range])') &&
+          playback.regionKey(event.key)) { event.preventDefault(); return }
+      if (event.target instanceof Element && event.target.closest('input, [role=combobox][aria-expanded=true]')) return
       if (event.key.toLowerCase() === 'b' && p.tracks.length && !event.repeat) {
         setModal('browse')
         return
@@ -331,7 +340,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     try {
       await stopLauncher(localLibrary.current)
       playback.rememberPosition()
-      engine.current?.stop()
+      playback.release()
       for (const [id, file] of files.current) {
         if (typeof file === 'string') files.current.delete(id)
       }
@@ -527,7 +536,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         </div>
         <div className="progress">
           <time>{formatTime(position)}</time>
-          <Timeline peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
+          <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
           <time>{formatTime(track?.duration)}</time>
         </div>
         <div className="controls">
@@ -553,8 +562,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
               onChange={event => update({ volume: event.target.valueAsNumber, muted: false })} />
             <span aria-hidden="true">{p.muted ? 0 : Math.round(p.volume * 100)}%</span>
           </div>
-          <button className="speed" data-tip="Playback speed and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
-            {timer ? <><Clock />{formatTime(timer)}</> : p.rate + '×'}
+          <button className="speed" data-tip="Playback speed, A–B loop and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
+            {timer ? <><Clock />{formatTime(timer)}</> : playback.region?.end ? 'A–B' : p.rate + '×'}
           </button>
           <button aria-label="Listening room" data-tip="Listening room · V" className="room-launch"
             disabled={!track} onClick={() => setRoom(true)}><Disc3 /></button>
@@ -566,8 +575,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       </section>
       {p.showEq && !p.compact && <Equalizer profile={p} update={update} openSpace={() => setModal('space')} />}
     </div>
-    {(notice || error) && !busy && <div className="notice" role="status">{error || notice}
-      {!busy && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
+    {(notice || error || playback.slow) && !busy && <div className="notice" role="status">
+      {error ? <><span>{error}</span><button className="outline" onClick={() => setModal('profiles')}>Profiles</button></> : (playback.slow ? <>
+        <span>Waiting for audio from {track?.source || 'your source'}…</span>
+        <button className="outline" onClick={() => void playback.retry()}><RefreshCw />Retry</button>
+      </> : notice)}
+      {!playback.slow && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
     </div>}
     {p.showQueue && !p.compact && <Playlist profile={p} update={update} index={index} available={available}
       playing={playing} play={playback.play} busy={busy} subfolders={subfolders}
@@ -678,6 +691,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <input name="name" autoFocus defaultValue={modal === 'rename' ? list.name : modal === 'duplicate' ? list.name.slice(0, 33) + ' copy' : ''} required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
         <button className="accent">{modal === 'rename' ? 'Save' : modal === 'add' ? 'Create and add' : 'Create'}</button>
       </form>}
+      {modal === 'profiles' && <ProfileBackup profile={p} profiles={profiles} position={position}
+        restore={(name, copy) => {
+          create(name, copy)
+          setModal(undefined)
+          setNotice('Added “' + name + '” to Profiles. Switch to it and reconnect your music when ready.')
+        }} />}
       {modal === 'space' && <>
         <SpacePanel profile={p} update={update} />
         <button className="outline" onClick={() => setModal(undefined)}>Done</button>
@@ -691,6 +710,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           <Picker label="Playback speed" value={String(p.rate)} change={value => update({ rate: Number(value) })}
             items={speeds.map(rate => ({ value: String(rate), label: rate + '×' }))} />
         </div>
+        {track && duration > 0 && <LoopControls playback={playback} skin={p.skin} />}
         <h3>Sleep timer</h3>
         <p>{timer ? 'Pausing in ' + formatTime(timer) : 'Pause playback after a set time.'}</p>
         <div className="timer-options">
@@ -716,26 +736,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           <RefreshCw />Reconnect source
         </button>}
       </>}
-      {modal === 'cache' && <>
-        <p>Recently read audio stays in memory for this tab. Your browser and operating system manage their own playback buffers.</p>
-        {isLauncher && <p>The local launcher reads the mounted folder in small ranges. If the cache is unavailable, playback uses a direct stream.</p>}
-        <div className="cache-used"><strong>{(cache.bytes / 1048576).toFixed(2)} MiB</strong>
-          <span>{cache.streaming ? 'In memory' : engine.current?.audio.src ? 'Direct playback' : 'No active stream'}</span>
-        </div>
-        <div className="memory-bar" role="meter" aria-label="Audio cache used" aria-valuemin={0} aria-valuenow={cache.bytes}
-          aria-valuemax={Math.max(1, p.cacheMiB * 1048576)}>
-          <i style={{ width: Math.min(100, cache.bytes / Math.max(1, p.cacheMiB * 1048576) * 100) + '%' }} />
-        </div>
-        <div className="cache-setting">Maximum size
-          <Picker label="Maximum cache size" value={String(p.cacheMiB)} change={value => update({ cacheMiB: Number(value) })}
-            items={cacheSizes.map(size => ({ value: String(size), label: size ? size + ' MiB' : 'Off' }))} />
-        </div>
-        <label className="cache-setting">Clear when changing tracks
-          <input type="checkbox" checked={p.clearOnChange} onChange={event => update({ clearOnChange: event.target.checked })} />
-        </label>
-        <button className="outline" onClick={() => engine.current?.stream.clear()} disabled={!cache.bytes}><Trash2 />Clear cache</button>
-        <p>Clearing the cache keeps your playlists and files. Closing the tab releases the cache.</p>
-      </>}
+      {modal === 'cache' && <CachePanel profile={p} update={update} playback={playback} />}
       {modal === 'sources' && <>
         {isLauncher ? <>
           <button className="choice" aria-label={localName ? 'Refresh local folder' : 'Connect mounted folder'}
@@ -783,7 +784,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
         <p>Press B to browse folders and playlists. Fresh picks draws up to 25 connected tracks outside your recent history. Open a collection to play, queue or save any filtered selection.</p>
-        <p>Open Listening room with the record button or V. Switch between Vinyl, Spectrum, Ribbon and Prism. Press Escape to return.</p>
+        <p>Open Listening room with the record button or V. Choose Aurora for a full-screen landscape. Press H to hide the controls and click anywhere to bring them back. Press Escape to return.</p>
         <p>Drop an M3U or M3U8 file to match tracks already in the library. The playlist menu also lets you export an M3U8 file.</p>
         <p>Start a search match to play through those results. Clear the search to keep browsing. Choose Up next → Exit search mix to return to the full source.</p>
         <p>Pop out player opens a small window with the same stream. Keep this tab open. Use the chevron to show the spectrum and next track.</p>
@@ -792,8 +793,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <p>Open Space by the sound filter to add a room effect. Adjust the mix and use the switch to compare with the original. Reset EQ and sound clears both effects.</p>
         <p>Click the meter to cycle visuals. In Skins, combine any color with a material. Turn on Button sounds for subtle clicks that follow the material, volume and mute setting.</p>
         <p>Space plays or pauses. Use ← and → to seek five seconds. N and P skip tracks, F saves a favorite, M mutes, and / searches. Use Alt + ↑ or ↓ on a playlist row to move it.</p>
-        <p>Use the track menu to play a song next, add it to the end of the queue, or add it to another playlist. The speed button opens the sleep timer.</p>
-        <p>Profiles stay in this browser. Use Music sources to reconnect a folder or select files again. Click the memory counter to adjust the playback cache.</p>
+        <p>In Up next, drag tracks or use Alt + ↑ or ↓ to change the order. Save keeps the upcoming tracks in a playlist. Undo reverses the most recent queue edit until the queue changes again.</p>
+        <p>Use the track menu to play a song next, add it to the end of the queue, or add it to another playlist. The speed button opens the sleep timer and A–B loop controls.</p>
+        <p>Press [ to mark the start and ] to loop back. Press \ or seek outside the loop to clear it. Markers reset when the track changes.</p>
+        <p>Back up a profile to move playlists and settings between browsers or to the Mac launcher. Restore creates a copy. Use Music sources to reconnect a folder or select files again. Click the memory counter to adjust the playback cache, see buffered time or release earlier tracks. Drag the waveform to preview a position, then release to seek.</p>
       </>}
     </Dialog>}
   </div>

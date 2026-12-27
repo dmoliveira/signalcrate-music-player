@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Player } from './audio'
+import { idleCache } from './stream'
 import { readTags } from './metadata'
 import { nextTrack, previousTrack, selectTrack, jumpToQueued } from './queue'
 import { savePosition } from './storage'
+import { watchMediaClock } from './mediaClock'
+import { markRegion, watchRegion, type Region } from './section'
 import type { Profile, Track } from './model'
 
 export type UpdateProfile = (changes: Partial<Profile> | ((profile: Profile) => Profile)) => void
@@ -23,7 +26,10 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   const advancing = useRef(false)
   const tags = useRef<AbortController>(null)
   const savedAt = useRef(profile.position)
-  const [cache, setCache] = useState({ bytes: 0, streaming: false })
+  const [cache, setCache] = useState(idleCache)
+  const [buffered, setBuffered] = useState<[number, number][]>([])
+  const [region, setRegion] = useState<Region>()
+  const [slow, setSlow] = useState(false)
   const [position, setPosition] = useState(profile.position)
   const [playing, setPlaying] = useState(false)
   const [buffering, setBuffering] = useState(false)
@@ -48,11 +54,18 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   useEffect(() => { engine.current?.apply(profile) }, [profile])
 
   useEffect(() => {
+    setSlow(false)
+    if (!buffering) return
+    const timer = window.setTimeout(() => setSlow(true), 3500)
+    return () => window.clearTimeout(timer)
+  }, [buffering, track?.id])
+  useEffect(() => {
     if (!sleepUntil) return
     const countdown = () => {
       const now = Date.now()
       setClock(now)
       if (now >= sleepUntil) {
+        advancing.current = false
         engine.current?.audio.pause()
         setSleepUntil(0)
         notify('Sleep timer finished. Playback paused.')
@@ -69,20 +82,30 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     setSleepUntil(minutes ? now + minutes * 60_000 : 0)
   }
 
-  useEffect(() => {
-    // A completed refresh may remove the playing file. Retain the rest of the queue.
-    if (track || !active.current) return
+  function release() {
     intent.current++
     tags.current?.abort()
     active.current = undefined
     advancing.current = false
     engine.current?.stop()
-    setPosition(0)
+    setRegion(undefined)
+    setBuffered([])
     setPeaks([])
     setCover(undefined)
     setPlaying(false)
     setBuffering(false)
+  }
+  useEffect(() => {
+    // A completed refresh may remove the playing file. Retain the rest of the queue.
+    if (track || !active.current) return
+    release()
+    setPosition(0)
   }, [track])
+
+  useEffect(() => {
+    const audio = engine.current?.audio
+    if (playing && audio) return watchMediaClock(audio, setBuffering)
+  }, [playing, track?.id])
 
   function rememberPosition() {
     if (!track) return
@@ -92,18 +115,55 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     update({ position: time })
   }
 
+  useEffect(() => {
+    const audio = engine.current?.audio
+    if (!playing || !audio || !region?.end) return
+    return watchRegion(audio, region.start, region.end)
+  }, [region, playing, track?.id])
+  useEffect(() => { setRegion(undefined) }, [track?.id])
+
+  function mark(point: 'A' | 'B' | 'clear') {
+    if (point === 'clear') { setRegion(undefined); return }
+    const audio = engine.current?.audio
+    const now = audio?.src && active.current === track?.id ? audio.currentTime : position
+    const next = markRegion(region, point, now, duration)
+    if (!next || next === region) return
+    setRegion(next)
+    if (point === 'B') seek(next.start)
+  }
+  function regionKey(key: string) {
+    if (!duration) return false
+    if (key === '[') mark('A')
+    else if (key === ']') mark('B')
+    else if (key === '\\') mark('clear')
+    else return false
+    return true
+  }
   function seek(value: number) {
     const time = Math.min(duration, Math.max(0, value))
+    if (region?.end && (time < region.start || time >= region.end)) setRegion(undefined)
     if (engine.current?.audio.src) engine.current.audio.currentTime = time
     setPosition(time)
     if (track) savePosition(profile.id, track.id, time)
   }
 
   function bindAudio(audio: HTMLAudioElement) {
+    const readBuffer = () => {
+      const ranges = audio.buffered
+      setBuffered(Array.from({ length: ranges.length }, (_, i) => [ranges.start(i), ranges.end(i)]))
+    }
+    audio.onprogress = readBuffer
+    audio.onseeked = readBuffer
+    audio.onloadeddata = readBuffer
+    audio.onemptied = () => setBuffered([])
     audio.onended = () => {
       if (!advancing.current || !audio.ended || !active.current) return
       advancing.current = false
-      step(1, true)
+      if (region?.end) {
+        // B can coincide with the physical end of the recording.
+        audio.currentTime = region.start
+        void audio.play().catch(() => { if (audio.error) notify('Press Play to resume this loop.') })
+      } else step(1, true)
     }
     audio.onplay = () => {
       advancing.current = true
@@ -113,7 +173,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     audio.onwaiting = () => setBuffering(!audio.paused)
     audio.onpause = () => {
       if (!audio.paused) return
-      if (!audio.ended) advancing.current = false
+      if (!audio.ended && !audio.error) advancing.current = false
       setPlaying(false)
       setBuffering(false)
       if (active.current && audio.src) savePosition(profile.id, active.current, audio.currentTime)
@@ -140,8 +200,13 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       if (!audio.error || !audio.src) return
       setBuffering(false)
       const player = engine.current
-      if (player?.stream.streaming) {
-        void player.retryDirect(audio.currentTime).catch(() => notify('Press Play to retry or reconnect the folder.'))
+      if (player?.stream.streaming && advancing.current) {
+        const ticket = intent.current
+        void player.retryDirect(audio.currentTime).catch(() => {
+          if (intent.current !== ticket) return
+          setPlaying(false)
+          notify('Press Play to retry or reconnect the folder.')
+        })
       } else {
         setPlaying(false)
         notify('This track could not be read. Check the share or try another track.')
@@ -154,7 +219,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
 
   function prepare() {
     if (!engine.current) {
-      engine.current = new Player((bytes, streaming) => setCache({ bytes, streaming }))
+      engine.current = new Player(setCache)
       bindAudio(engine.current.audio)
     }
     engine.current.apply(profile)
@@ -178,10 +243,12 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       tags.current?.abort()
       const controller = new AbortController()
       tags.current = controller
-      advancing.current = false
+      advancing.current = true
       active.current = item.id
       savedAt.current = at
       setPosition(at)
+      setBuffered([])
+      setBuffering(true)
       setPeaks([])
       setCover(undefined)
       notify('')
@@ -191,7 +258,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       await player.load(data, item.id, at)
       if (ticket !== intent.current) return
       // Wait until playback has opened the worker stream before sharing it with the tag reader.
-      const tagSource = typeof data === 'string' ? player.audio.src : data
+      const tagSource = player.stream.streaming || typeof data === 'string' ? player.audio.src : data
       void readTags(tagSource, item, controller.signal).then(result => {
         if (!result || controller.signal.aborted || ticket !== intent.current) return
         if (result.cover) setCover(URL.createObjectURL(result.cover))
@@ -233,6 +300,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     const player = engine.current
     if (player?.audio.src && active.current === profile.current && !player.audio.error) {
       if (!player.audio.paused) {
+        advancing.current = false
         player.audio.pause()
         // The final timeupdate is asynchronous. Freeze both displays immediately.
         setPosition(player.audio.currentTime)
@@ -266,7 +334,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     const session = navigator.mediaSession
     const commands: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
       play: () => { if (engine.current?.audio.paused !== false) void controls.current.playPause() },
-      pause: () => engine.current?.audio.pause(),
+      pause: () => { advancing.current = false; engine.current?.audio.pause() },
       previoustrack: () => controls.current.step(-1),
       nexttrack: () => controls.current.step(1),
       seekbackward: ({ seekOffset }) => controls.current.seek(controls.current.position - (seekOffset || 5)),
@@ -295,8 +363,9 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }, [track, cover, playing])
 
   return {
-    track, index, duration, position, peaks, playing, buffering, cache, cover, engine,
-    seek, play, playPause, playImported, step, rememberPosition,
+    track, index, duration, position, peaks, playing, buffering, slow, buffered, cache, cover, engine,
+    retry: () => start(profile, position),
+    seek, play, playPause, playImported, step, rememberPosition, release, region, mark, regionKey,
     tap(finish: Profile['finish']) {
       if (profile.muted || !profile.volume) return
       const player = engine.current ?? prepare()

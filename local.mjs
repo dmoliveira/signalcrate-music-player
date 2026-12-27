@@ -83,7 +83,9 @@ async function scanLibrary(recursive, resume, signal, progress) {
 }
 
 async function stream(req, res, path) {
-  const { size, mtime } = await stat(path)
+  const { size, mtime, mtimeMs } = await stat(path)
+  // Last-Modified is rounded to seconds. Distinguish rapid replacements of a song.
+  res.setHeader('ETag', '"' + size + '-' + Math.round(mtimeMs * 1000) + '"')
   res.setHeader('Last-Modified', mtime.toUTCString())
   const range = byteRange(req.headers.range, size)
   res.setHeader('Accept-Ranges', 'bytes')
@@ -96,6 +98,7 @@ async function stream(req, res, path) {
   if (req.headers.range) headers['Content-Range'] = 'bytes ' + start + '-' + (end - 1) + '/' + size
   res.writeHead(req.headers.range ? 206 : 200, headers)
   if (req.method === 'HEAD' || end === start) return res.end()
+  if (res.destroyed) return
   const source = createReadStream(path, { start, end: end - 1, highWaterMark: 128 * 1024 })
   source.on('error', () => res.destroy())
   res.on('close', () => source.destroy())

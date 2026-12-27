@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mergeTracks, newProfile, restoreProfile } from '../src/model.ts'
 import {
-  addToPlaylist, enqueue, jumpToQueued, nextTrack, previousTrack, selectTrack, toggleFavorite,
+  addToPlaylist, enqueue, jumpToQueued, moveQueued, nextTrack, previousTrack, removeQueued, selectTrack, toggleFavorite,
   toggleShuffle, updateList, sourceOrder
 } from '../src/queue.ts'
 
@@ -107,4 +107,32 @@ test('animation settings preserve old opt-outs and default to the system prefere
   assert.equal(restoreProfile({ ...p, animations: false }).animations, 'off')
   assert.equal(restoreProfile({ ...p, animations: 'always' }).animations, 'always')
   assert.equal(restoreProfile({ ...p, animations: 'off' }).animations, 'off')
+})
+
+test('an item crossing the priority boundary is the only one to change groups', () => {
+  const before = { requests: ['a', 'b'], remaining: ['c', 'd'] }
+  assert.deepEqual(moveQueued(before, 3, 1), { requests: ['a', 'd', 'b'], remaining: ['c'] })
+  assert.deepEqual(moveQueued(before, 0, 2), { requests: ['b'], remaining: ['c', 'a', 'd'] })
+  assert.deepEqual(moveQueued(before, 1, 0), { requests: ['b', 'a'], remaining: ['c', 'd'] })
+  assert.deepEqual(moveQueued(before, 3, 2), { requests: ['a', 'b'], remaining: ['d', 'c'] })
+  assert.equal(moveQueued(before, -1, 0), before)
+  assert.equal(moveQueued(before, 0, 4), before)
+  assert.deepEqual(before, { requests: ['a', 'b'], remaining: ['c', 'd'] })
+})
+
+test('editing and saving the queue leaves the original playlist and current audio intact', () => {
+  const source = playlist()
+  const p = enqueue(selectTrack(source, 'a', source.list), ['b', 'd', 'c'], true)
+  const cleaned = removeQueued(p, new Set(['d']))
+  assert.deepEqual(cleaned, { requests: ['b', 'c'], remaining: [] })
+  const ordered = moveQueued(cleaned, 0, 1)
+  const saved = addToPlaylist({
+    ...p, ...ordered, lists: [...p.lists, { id: 'snapshot', name: 'Tonight', tracks: [] }]
+  }, 'snapshot', [...ordered.requests, ...ordered.remaining])
+  assert.deepEqual(saved.lists[0].tracks, songs)
+  assert.deepEqual(saved.lists[1].tracks, ['c', 'b'])
+  assert.equal(saved.current, 'a')
+  assert.equal(nextTrack(saved, available).current, 'c')
+  assert.deepEqual(removeQueued({ requests: ['a', 'b'], remaining: ['c', 'd'] }, new Set(['b', 'd'])),
+    { requests: ['a'], remaining: ['c'] })
 })

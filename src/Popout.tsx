@@ -53,7 +53,7 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
 }) {
   const [wide, setWide] = useState(false)
   const [queue, showQueue] = useState(false)
-  const cursors = usePointer(p.skin, p.themedCursor)
+  const cursors = usePointer(p.skin, p.themedCursor, motion, win)
   const { track, playing, buffering, cover, position, duration, peaks, engine, index } = playback
   const favorite = !!track && p.favorites.includes(track.id)
   const next = index.get(p.requests[0] || p.remaining[0])
@@ -70,7 +70,9 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element)?.closest?.('button,input')) return
+      if (e.altKey || e.ctrlKey || e.metaKey) return
+      if (!e.repeat && playback.regionKey(e.key)) { e.preventDefault(); return }
+      if ((e.target as Element)?.closest?.('button,input')) return
       if (e.code === 'Space') { e.preventDefault(); play() }
       if (e.key === 'ArrowRight') playback.seek(position + 5)
       if (e.key === 'ArrowLeft') playback.seek(position - 5)
@@ -117,7 +119,7 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
       </div>}
       <div className="progress">
         <time>{formatTime(position)}</time>
-        <Timeline peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
+        <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
         <time>{formatTime(track?.duration)}</time>
       </div>
       <div className="controls">
