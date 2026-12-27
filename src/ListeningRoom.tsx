@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  AudioLines, ChartNoAxesColumn, Disc3, EyeOff, Gem, Heart, MountainSnow, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
+  AudioLines, CassetteTape, ChartNoAxesColumn, Disc3, EyeOff, Gem, Heart, MountainSnow, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
   SkipForward, Volume2, VolumeX, X
 } from 'lucide-react'
-import { formatTime, type Profile } from './model'
+import type { Profile } from './model'
 import { toggleFavorite, toggleShuffle } from './queue'
 import type { UpdateProfile, usePlayback } from './playback'
 import { watchSize } from './resize'
 import { Backdrop } from './Materials'
-import { Meter, Timeline } from './Display'
+import { Meter } from './Display'
+import { Progress } from './Progress'
+import { Jacket } from './Jacket'
+import { TapeDeck } from './TapeDeck'
 
-const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem, Aurora: MountainSnow }
+const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem, Aurora: MountainSnow, Tape: CassetteTape }
 
 // The ring samples the existing analyser. Only the open room has a running animation loop.
 function Halo({ analyzer, skin }: { analyzer?: AnalyserNode; skin: Profile['skin'] }) {
@@ -106,11 +109,11 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
     setQuiet(!show)
     dialog.current?.focus({ preventScroll: true })
   }
-  const { track, cover, engine, playing, duration, position, peaks, buffering, index } = playback
-  const analyzer = playing && motion ? engine.current?.analyzer : undefined
-  const next = index.get(p.requests[0] || p.remaining[0])
+  const { track, cover, engine, playing, duration, position, online, buffering, index } = playback
+  const analyzer = playing && motion && !online?.direct ? engine.current?.analyzer : undefined
+  const next = online ? playback.stationStep && { title: playback.stationStep.name } : index.get(p.requests[0] || p.remaining[0])
   const favorite = !!track && p.favorites.includes(track.id)
-  const art = cover || './cover.webp'
+  const art = { cover, path: p.illustrated ? track?.path : undefined }
   useEffect(() => {
     const target = dialog.current!
     target.showModal()
@@ -137,7 +140,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
       <Meter analyzer={analyzer} skin={p.skin} motion={motion} visual="Aurora" panorama />
     </div> : <>
       {p.finish === 'Glass' && <Backdrop />}
-      <img className="room-light" alt="" src={art} />
+      <Jacket className="room-light" {...art} />
     </>}
     {quiet && <button className="show-controls" aria-label="Show controls" onClick={() => showControls(true)}>
       <span>Show controls · H</span>
@@ -159,39 +162,35 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
         </div>
       </div>
       <div className="room-stage">
-        {!panorama && <div className="turntable" key={p.roomMode}>
+        {p.roomMode === 'Tape' ? <TapeDeck playback={playback} motion={motion} /> : !panorama && <div className="turntable" key={p.roomMode}>
           {p.roomMode === 'Vinyl' ? <>
             <Halo analyzer={analyzer} skin={p.skin} />
             <div className="record">
-              <div className="label" style={{ animationDuration: 12 / p.rate + 's' }}><img alt="" src={art} /></div>
+              <div className="label" style={{ animationDuration: 12 / p.rate + 's' }}><Jacket {...art} /></div>
             </div>
             <Needle progress={duration ? Math.min(1, position / duration) : 0} playing={playing} />
           </> : <div className="room-scope player">
-            <img alt="" src={art} />
+            <Jacket {...art} />
             <Meter analyzer={analyzer} skin={p.skin} visual={p.roomMode} motion={motion} />
           </div>}
         </div>}
         <div className="room-info">
-          {panorama && <img className="sky-cover" alt="" src={art} />}
-          <div className="room-state"><i />{buffering ? 'Buffering' : playing ? 'Now playing' : 'Paused'}
-            <button aria-label="Favorite current track" aria-pressed={favorite}
-              onClick={() => update(prev => toggleFavorite(prev, track.id))}><Heart fill={favorite ? 'currentColor' : 'none'} /></button>
+          {panorama && <Jacket className="sky-cover" {...art} />}
+          <div className="room-state"><i />{online?.problem ? 'Stream offline' : buffering ? 'Buffering' : playing ? 'Now playing' : 'Paused'}
+            {!online && <button aria-label="Favorite current track" aria-pressed={favorite}
+              onClick={() => update(prev => toggleFavorite(prev, track.id))}><Heart fill={favorite ? 'currentColor' : 'none'} /></button>}
           </div>
           <h2 key={track.id} data-tip={track.title}>{track.title}</h2>
           <div className="room-artist">{[track.artist, track.album].filter(Boolean).join(' · ') || track.source}</div>
-          <div className="progress">
-            <time>{formatTime(position)}</time>
-            <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
-            <time>{formatTime(duration || undefined)}</time>
-          </div>
+          <Progress profile={p} playback={playback} update={update} />
           <div className="controls">
-            <button aria-label="Shuffle" aria-pressed={p.shuffle} onClick={() => update(toggleShuffle)}><Shuffle /></button>
-            <button aria-label="Previous" onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
+            <button disabled={!!online} aria-label="Shuffle" aria-pressed={p.shuffle} onClick={() => update(toggleShuffle)}><Shuffle /></button>
+            <button disabled={!!online && !next} aria-label="Previous" onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
             <button className="play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => void playback.playPause()}>
               {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
             </button>
-            <button aria-label="Next" disabled={!next && p.repeat !== 'All'} onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
-            <button aria-label={'Repeat: ' + p.repeat} aria-pressed={p.repeat !== 'Off'}
+            <button aria-label="Next" disabled={online ? !next : !next && p.repeat !== 'All'} onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
+            <button disabled={!!online} aria-label={'Repeat: ' + p.repeat} aria-pressed={p.repeat !== 'Off'}
               onClick={() => update({ repeat: p.repeat === 'Off' ? 'All' : p.repeat === 'All' ? 'One' : 'Off' })}>
               {p.repeat === 'One' ? <Repeat1 /> : <Repeat />}
             </button>
@@ -207,9 +206,9 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
         </div>
       </div>
       <div className="room-footer">
-        <span>{p.eq ? p.preset : 'EQ off'}{p.tone !== 'Off' && ' · ' + p.tone + ' ' + p.amount + '%'}{p.ambience && ' · ' + p.space}</span>
+        {online?.direct ? <span>Direct playback</span> : <span>{p.eq ? p.preset : 'EQ off'}{p.tone !== 'Off' && ' · ' + p.tone + ' ' + p.amount + '%'}{p.ambience && ' · ' + p.space}</span>}
         <button disabled={!next} onClick={() => playback.step(1)}>
-          <span>Up next</span><strong>{next?.title || 'End of queue'}</strong><SkipForward />
+          <span>{online ? 'Next stream' : 'Up next'}</span><strong>{next?.title || (online ? 'No more saved streams' : 'End of queue')}</strong><SkipForward />
         </button>
       </div>
     </div>

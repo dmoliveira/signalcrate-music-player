@@ -1,0 +1,105 @@
+footer .radio-launch { font-weight: 710; color: var(--text); gap: 6px }
+footer .radio-launch svg { color: var(--accent) }
+@media (max-width: 535px) {
+  footer:has(.browse-button) :is(.source-text,.connected) { display: none }
+  footer:has(.browse-button) button { padding-inline: 5px; font-size: 12px; gap: 4px }
+  footer:has(.browse-button) button.cache-link { font-size: 11px }
+}
+@media (max-width: 374px) {
+  footer:has(.browse-button) button.cache-link svg { display: none }
+}
+dialog:has(.online-panel) { width: min(534px, 95vw) }
+.link-kinds, .station-heading, .station, .link-form > div, .station > :is(a,button):first-child, .link-form a,
+.active-channel, .online-message { display: flex; align-items: center; gap: 8px }
+.link-kinds { padding: 4px; border-radius: 14px; background: var(--inset); gap: 2px }
+.link-kinds button { flex: 1; font-size: 13px; white-space: nowrap; color: var(--muted) }
+.link-kinds button[aria-pressed=true] { color: var(--accent); background: var(--selected); box-shadow: inset 0 0 0 1px var(--line) }
+.link-kinds svg { width: 16px; height: 16px }
+.link-form { display: grid; gap: 9px; margin-top: 12px }
+.link-form input, .station-filter {
+  color: var(--text); background: var(--inset); padding: 11px; border: 1px solid var(--line);
+  border-radius: 12px; font-size: 14px; width: 100%; min-width: 0;
+}
+.link-address { position: relative }
+.link-form .link-address input { padding-right: 40px }
+.online-panel .link-form .link-address button { position: absolute; right: 5px; padding: 7px; color: var(--muted) }
+.link-form .list-host { min-width: 0; flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 14px }
+.link-form :is(a,button) { border-radius: 12px; padding: 10px 15px; text-decoration: none; gap: 7px }
+.online-panel :is(button,a) svg { width: 17px; height: 17px; flex: none }
+.link-hint { color: var(--muted); margin: 9px 1px; font-size: 12px; line-height: 1.5 }
+.link-hint:last-child { margin-bottom: 0 }
+.link-hint.warning { color: var(--warning) }
+.station-heading { margin: 16px 0 6px; border-top: 1px solid var(--line); padding-top: 14px; justify-content: space-between }
+.station-heading h3 { margin: 0 }
+.station-heading h3 small { font-size: 12px; color: var(--muted); padding-left: 5px }
+.station-heading button { font-size: 12px; border-radius: 20px }
+.station-filter { margin: 4px 0 }
+.station-list { max-height: min(210px, 36dvh); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--quiet) transparent }
+.station { border-radius: 11px; gap: 3px }
+.station[data-current=true] { background: var(--selected) }
+.station > :is(a,button):first-child {
+  flex: 1; min-width: 0; text-decoration: none; font-weight: 670; color: var(--text); padding: 7px;
+  justify-content: flex-start; text-align: left; border-radius: 11px; font-size: 14px; gap: 10px;
+}
+.station .jacket { width: 38px }
+.station span:not(.jacket), .active-channel div { flex: 1; min-width: 0 }
+.station :is(strong,small), .active-channel :is(strong,small) {
+  white-space: nowrap; display: block; text-overflow: ellipsis; overflow: hidden;
+}
+.station small, .active-channel small { font-weight: 550; color: var(--muted); padding-top: 3px }
+.active-channel small { white-space: normal; font-size: 12px; padding-right: 8px }
+.active-channel > svg { width: 19px; min-width: 19px; color: var(--accent) }
+.active-channel { padding: 10px; background: var(--selected); border-radius: 14px; margin-bottom: 12px }
+.active-channel button { font-size: 13px; border-radius: 18px }
+.station > button:not(:first-child) { color: var(--muted); padding: 6px }
+.online-panel .station small svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px }
+.station > :is(a,button):first-child:hover, .station > button:not(:first-child):hover { color: var(--accent); background-color: var(--selected) }
+.online-panel a:focus-visible, .online-message a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.radio-guides { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+.radio-guides a {
+  display: flex; flex-direction: column; justify-content: end; isolation: isolate; position: relative; padding: 14px;
+  min-height: 106px; border-radius: 14px; overflow: hidden; background: #0d1827; color: white; text-decoration: none;
+}
+.radio-guides .jacket {
+  position: absolute; inset: 0; z-index: -2; width: 100%; height: auto; top: 50%; transform: translateY(-50%);
+}
+.radio-guides a::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(8deg,#05091ff5 4%,#10132ea1 49%,transparent 92%);
+}
+.radio-guides a strong { font-size: 15px; letter-spacing: -.3px; text-shadow: 0 1px 5px #080910 }
+.radio-guides a span:last-child { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; margin-top: 3px }
+main[data-motion=true] .radio-guides .jacket { transition: transform .35s ease-out }
+main[data-motion=true] .radio-guides a:hover .jacket { transform: translateY(-50%) scale(1.06) }
+.live-progress {
+  display: flex; gap: 12px; align-items: center; flex: 1; height: 36px;
+  color: var(--accent); text-transform: uppercase; font-size: 11px; letter-spacing: .16em;
+}
+.live-progress strong { display: inline-flex; align-items: center; gap: 6px }
+.live-progress svg { height: 18px; width: 18px }
+.live-progress i { flex: 1; height: 2px; background: linear-gradient(90deg,var(--line),currentColor) }
+.live-progress i:last-child { transform: rotate(180deg) }
+.live-progress:is([data-status=paused],[data-status=error]) { color: var(--muted) }
+main[data-motion=true] .live-progress[data-status=playing] strong { animation: glow 2s ease-in-out infinite }
+.popout .live-progress { height: 22px }
+.progress .stop-online { color: var(--accent); padding: 3px; min-height: 24px }
+.online-message {
+  padding: 10px 12px; font-size: 13px; line-height: 1.5; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; flex-wrap: wrap;
+}
+.online-message span { flex: 1 1 174px }
+.online-message a { color: var(--accent) }
+@media (max-width: 485px) {
+  dialog:has(.online-panel) { padding: 14px }
+  .link-kinds button { padding: 7px 2px; font-size: 12px; gap: 4px }
+  .link-form :is(a,button) { font-size: 13px; padding: 9px 11px }
+  .radio-guides a { padding: 10px; min-height: 86px }
+  .radio-guides a strong { font-size: 13px }
+}
+@media (max-width: 379px) {
+  .link-kinds button svg, .link-form button svg, .active-channel > svg { display: none }
+  .link-form input { font-size: 13px; padding: 9px 7px }
+  .station-heading h3 { font-size: 14px }
+  .station-heading button { padding-inline: 8px }
+  .radio-guides a strong { font-size: 12px }
+}

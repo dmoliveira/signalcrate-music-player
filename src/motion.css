@@ -68,7 +68,7 @@ main[data-motion="true"] .logo-bars i {
 main[data-motion="true"] .on-air .logo-bars i {
   animation: none; transform: scaleY(var(--level, 1)); transition: transform 80ms linear;
 }
-main[data-motion="true"] .art img { transition: transform .35s ease-out; animation: artwork-in .42s ease-out }
+main[data-motion="true"] .art .jacket { transition: transform .35s ease-out; animation: artwork-in .42s ease-out }
 main[data-motion="true"] .on-air .art::before {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(116deg, transparent 30%, #ffffff33 46%, #ffffff0a 52%, transparent 64%);
@@ -83,7 +83,7 @@ main[data-motion="true"] .on-air .track-top strong span[data-overflow],
 main[data-motion="true"] .track-top strong:hover span[data-overflow] {
   overflow: visible; animation: show-title var(--travel-time) ease-in-out infinite alternate;
 }
-main[data-motion="true"] .art:hover img { transform: scale(1.035) }
+main[data-motion="true"] .art:hover .jacket { transform: scale(1.035) }
 main[data-motion="true"] .scan-status i { animation: spin .85s linear infinite }
 main[data-motion="true"] .connected i { animation: connect .5s ease-out }
 main[data-motion="true"] .tape.idle { animation: float 4.5s ease-in-out infinite }

@@ -26,7 +26,7 @@ main[data-finish=Classic] .panorama .room-info {
   background: color-mix(in srgb,var(--base) 89%,transparent); border-radius: 20px;
   border: 1px solid #ffffff4d; box-shadow: 0 12px 24px #02071355;
 }
-.sky-cover { grid-area: art; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14%; box-shadow: 0 2px 8px #0004 }
+.room-info .sky-cover { grid-area: art; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14%; box-shadow: 0 2px 8px #0004 }
 .panorama .room-state { grid-area: state; font-size: 10px; letter-spacing: .16em; gap: 7px }
 .panorama .room-state i { height: 6px; width: 6px }
 .panorama .room-state button { padding: 3px; min-height: 26px }

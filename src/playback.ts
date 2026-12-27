@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Player } from './audio'
+import { Tuner, type Broadcast } from './Tuner'
+import { nextStation, type Station } from './online'
+import { playOnce } from './jump'
 import { idleCache } from './stream'
 import { readTags } from './metadata'
 import { nextTrack, previousTrack, selectTrack, jumpToQueued } from './queue'
@@ -21,6 +24,8 @@ type Options = {
 
 export function usePlayback({ profile, update, sources, unavailable, notify }: Options) {
   const engine = useRef<Player>(null)
+  const [online, setOnline] = useState<Broadcast>()
+  const [tuner] = useState(() => new Tuner(setOnline))
   const intent = useRef(0)
   const active = useRef<string | undefined>(undefined)
   const advancing = useRef(false)
@@ -44,6 +49,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   useEffect(() => {
     return () => {
       intent.current++
+      tuner.close()
       tags.current?.abort()
       const player = engine.current
       if (player && active.current) savePosition(profile.id, active.current, player.audio.currentTime)
@@ -51,7 +57,15 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     }
   }, [profile.id])
   useEffect(() => () => { if (cover) URL.revokeObjectURL(cover) }, [cover])
-  useEffect(() => { engine.current?.apply(profile) }, [profile])
+  useEffect(() => {
+    engine.current?.apply(profile)
+    tuner.apply(profile)
+  }, [profile, tuner])
+  useEffect(() => {
+    const pause = () => tuner.pause()
+    window.addEventListener('pagehide', pause)
+    return () => window.removeEventListener('pagehide', pause)
+  }, [tuner])
 
   useEffect(() => {
     setSlow(false)
@@ -67,6 +81,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       if (now >= sleepUntil) {
         advancing.current = false
         engine.current?.audio.pause()
+        tuner.pause()
         setSleepUntil(0)
         notify('Sleep timer finished. Playback paused.')
       }
@@ -83,6 +98,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }
 
   function release() {
+    tuner.close()
     intent.current++
     tags.current?.abort()
     active.current = undefined
@@ -132,7 +148,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     if (point === 'B') seek(next.start)
   }
   function regionKey(key: string) {
-    if (!duration) return false
+    if (tuner.current || !duration) return false
     if (key === '[') mark('A')
     else if (key === ']') mark('B')
     else if (key === '\\') mark('clear')
@@ -140,6 +156,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     return true
   }
   function seek(value: number) {
+    if (tuner.current) return tuner.seek(value)
     const time = Math.min(duration, Math.max(0, value))
     if (region?.end && (time < region.start || time >= region.end)) setRegion(undefined)
     if (engine.current?.audio.src) engine.current.audio.currentTime = time
@@ -166,13 +183,18 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       } else step(1, true)
     }
     audio.onplay = () => {
+      if (!active.current || tuner.current || audio.paused) return
       advancing.current = true
       setPlaying(true)
     }
-    audio.onplaying = () => { setPlaying(true); setBuffering(false) }
+    audio.onplaying = () => {
+      if (!active.current || tuner.current || audio.paused) return
+      setPlaying(true)
+      setBuffering(false)
+    }
     audio.onwaiting = () => setBuffering(!audio.paused)
     audio.onpause = () => {
-      if (!audio.paused) return
+      if (!audio.paused || tuner.current) return
       if (!audio.ended && !audio.error) advancing.current = false
       setPlaying(false)
       setBuffering(false)
@@ -240,6 +262,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       void player.context.resume()
       const data = typeof source === 'string' || source instanceof File ? source : await source.getFile()
       if (ticket !== intent.current) return
+      tuner.close()
       tags.current?.abort()
       const controller = new AbortController()
       tags.current = controller
@@ -283,10 +306,11 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }
 
   function play(id: string, list: string, folder?: string, matches?: string[], mix?: string) {
+    if (tuner.current && id === profile.current && list !== 'queue') return start(profile, position)
     const scope = profile.playingMatches
     const sameResults = matches === scope || (matches && scope && matches.length === scope.length &&
       matches.every((key, i) => key === scope[i]))
-    if (id === profile.current && list === profile.playingList && list !== 'queue' && folder === profile.playingFolder && mix === profile.playingMix && sameResults) {
+    if (!tuner.current && id === profile.current && list === profile.playingList && list !== 'queue' && folder === profile.playingFolder && mix === profile.playingMix && sameResults) {
       return playPause()
     }
     return start(list === 'queue' ? jumpToQueued(profile, id) : selectTrack(profile, id, list, folder, matches, mix))
@@ -296,7 +320,41 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     return start(selectTrack(imported, first.id, imported.list), 0, first)
   }
 
+  function jump(id: string) {
+    if (!index.has(id)) return
+    if (id === track?.id) {
+      if (tuner.current) return start(profile, position)
+      if (!playing) return playPause()
+      return
+    }
+    if (!track && !profile.requests.length && !profile.remaining.length) return start(selectTrack(profile, id, 'library'))
+    return start(playOnce(profile, id))
+  }
+
+  function tune(station: Station) {
+    if (station.kind === 'site') return
+    const player = prepare()
+    // A folder handle may still be awaiting permission or I/O. Supersede
+    // that request even when changing stations within the tuner.
+    intent.current++
+    if (!tuner.current) {
+      const at = active.current === track?.id && player.audio.src ? player.audio.currentTime : position
+      rememberPosition()
+      setPosition(at)
+      tags.current?.abort()
+      active.current = undefined
+      advancing.current = false
+      player.stop(profile.clearOnChange)
+      setPlaying(false)
+      setBuffering(false)
+      setBuffered([])
+      setRegion(undefined)
+    }
+    notify('')
+    tuner.tune(player, profile, station)
+  }
   async function playPause() {
+    if (tuner.current) return tuner.toggle()
     const player = engine.current
     if (player?.audio.src && active.current === profile.current && !player.audio.error) {
       if (!player.audio.paused) {
@@ -317,6 +375,13 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }
 
   function step(direction: number, ended = false) {
+    if (tuner.current) {
+      if (!ended) {
+        const channel = nextStation(profile.stations, tuner.current.item, direction)
+        if (channel) tune(channel)
+      }
+      return
+    }
     const next = direction > 0 ? nextTrack(profile, sources, ended) : previousTrack(profile)
     if (next) void start(next)
     else if (ended) {
@@ -327,14 +392,17 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     }
   }
 
-  const controls = useRef({ playPause, step, seek, position })
-  useEffect(() => { controls.current = { playPause, step, seek, position } })
+  const visible = online?.track ?? track
+  const elapsed = online?.position ?? position
+  const running = online ? online.status !== 'paused' && online.status !== 'error' : playing
+  const controls = useRef({ playPause, step, seek, position: elapsed, running })
+  useEffect(() => { controls.current = { playPause, step, seek, position: elapsed, running } })
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
     const session = navigator.mediaSession
     const commands: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
-      play: () => { if (engine.current?.audio.paused !== false) void controls.current.playPause() },
-      pause: () => { advancing.current = false; engine.current?.audio.pause() },
+      play: () => { if (!controls.current.running) void controls.current.playPause() },
+      pause: () => { advancing.current = false; tuner.pause(); engine.current?.audio.pause() },
       previoustrack: () => controls.current.step(-1),
       nexttrack: () => controls.current.step(1),
       seekbackward: ({ seekOffset }) => controls.current.seek(controls.current.position - (seekOffset || 5)),
@@ -352,19 +420,28 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
-    navigator.mediaSession.playbackState = playing ? 'playing' : track ? 'paused' : 'none'
+    const track = visible
+    navigator.mediaSession.playbackState = running ? 'playing' : track ? 'paused' : 'none'
     if ('MediaMetadata' in window) {
       navigator.mediaSession.metadata = track ? new MediaMetadata({
         title: track.title, artist: track.artist || '', album: track.album || '',
-        artwork: [{ src: cover || new URL('./cover.webp', document.baseURI).href }]
+        artwork: [{ src: (!online && cover) || new URL('./cover.webp', document.baseURI).href }]
       }) : null
     }
     return () => { navigator.mediaSession.metadata = null }
-  }, [track, cover, playing])
+  }, [visible, cover, !!online, running])
 
   return {
-    track, index, duration, position, peaks, playing, buffering, slow, buffered, cache, cover, engine,
-    retry: () => start(profile, position),
+    track: visible, index, duration: online?.duration ?? duration, position: elapsed,
+    clock: () => tuner.current ? tuner.time : engine.current?.audio.src ? engine.current.audio.currentTime : position,
+    localPosition: position, playing: running, cover: online ? undefined : cover,
+    peaks: online ? [] : peaks, buffered: online?.buffered ?? buffered, engine, cache,
+    buffering: online ? online.status === 'connecting' || online.status === 'waiting' : buffering,
+    slow: !online && slow,
+    online, tune, jump,
+    leaveOnline: () => { intent.current++; tuner.close() },
+    stationStep: online && nextStation(profile.stations, online.item, 1),
+    retry: () => tuner.current ? tuner.retry() : start(profile, position),
     seek, play, playPause, playImported, step, rememberPosition, release, region, mark, regionKey,
     tap(finish: Profile['finish']) {
       if (profile.muted || !profile.volume) return

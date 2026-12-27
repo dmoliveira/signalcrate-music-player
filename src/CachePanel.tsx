@@ -41,7 +41,7 @@ export function CachePanel({ profile: p, update, playback }: Props) {
   const limit = p.cacheMiB * mib
   const earlier = Math.max(0, cache.bytes - cache.current)
   const range = buffered.find(([start, end]) => start <= position && position < end)
-  const status = !player?.audio.src ? 'Ready' : !cache.streaming ? 'Direct playback'
+  const status = playback.online ? 'Browser stream' : !player?.audio.src ? 'Ready' : !cache.streaming ? 'Direct playback'
     : buffering ? 'Buffering' : cache.pending ? 'Reading' : 'Connected'
 
   return <div className="cache-panel">
@@ -89,7 +89,7 @@ export function CachePanel({ profile: p, update, playback }: Props) {
       <button className="outline" disabled={!earlier} onClick={() => player?.stream.trim()}><HardDrive />Clear earlier</button>
       <button className="outline" disabled={!cache.bytes} onClick={() => player?.stream.clear()}><Trash2 />Clear cache</button>
     </div>
-    <p>{player?.audio.src && !cache.streaming ? 'Your browser is handling this stream directly.' :
+    <p>{playback.online ? 'Online playback uses the browser buffer and skips the file cache.' : player?.audio.src && !cache.streaming ? 'Your browser is handling this stream directly.' :
       'Clearing releases cached audio. New reads can fill it again.'} Browser and system buffers are separate.</p>
   </div>
 }

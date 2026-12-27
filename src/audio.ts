@@ -36,6 +36,7 @@ export class Player {
   private taps = new Map<Finish, AudioBuffer>()
   private parameters = new Map<AudioParam, number>()
   readonly stream: StreamSession
+  private online?: HTMLAudioElement
   private rate = 1
   private batch = 4
   private limit = 0
@@ -94,7 +95,8 @@ export class Player {
     const { direct, reflected } = spaceLevels(space ? this.mix : 0)
     this.smooth(this.direct.gain, direct)
     if (!space || !reflected || this.room?.space !== space) this.releaseRoom()
-    if (!space || !reflected || this.audio.paused || this.audio.seeking) return
+    const transport = this.online ?? this.audio
+    if (!space || !reflected || transport.paused || transport.seeking) return
     if (!this.room) {
       // Cache only the current stereo response. A seek starts a fresh convolver
       // so the old track's tail never plays over the new position.
@@ -113,6 +115,46 @@ export class Player {
       this.room = { space, node, send }
     }
     this.room.send.gain.setTargetAtTime(reflected, this.context.currentTime, .012)
+  }
+  // A user-opened, CORS-enabled stream shares the local DSP chain. A native
+  // fallback gets its own element and is never connected to Web Audio.
+  connectOnline(audio: HTMLAudioElement) {
+    const source = this.context.createMediaElementSource(audio)
+    this.online = audio
+    source.connect(this.filters[0])
+    const open = () => this.applyRoom()
+    const reset = () => this.releaseRoom(true)
+    audio.addEventListener('playing', open)
+    audio.addEventListener('seeked', open)
+    audio.addEventListener('seeking', reset)
+    audio.addEventListener('pause', reset)
+    return () => {
+      audio.removeEventListener('playing', open)
+      audio.removeEventListener('seeked', open)
+      audio.removeEventListener('seeking', reset)
+      audio.removeEventListener('pause', reset)
+      source.disconnect()
+      if (this.online === audio) {
+        this.online = undefined
+        reset()
+      }
+    }
+  }
+  // Parallel metering is connected only while the tape display is visible.
+  stereo() {
+    const split = this.context.createChannelSplitter(2)
+    // Match a stereo speaker mix so mono recordings drive both needles.
+    const stereo = this.context.createGain()
+    stereo.channelCount = 2
+    stereo.channelCountMode = 'explicit'
+    this.gain.connect(stereo).connect(split)
+    const meters = [0, 1].map(channel => {
+      const node = this.context.createAnalyser()
+      node.fftSize = 2048
+      split.connect(node, channel)
+      return node
+    })
+    return { meters, close: () => { this.gain.disconnect(stereo); stereo.disconnect(); split.disconnect() } }
   }
   tap(finish: Finish) {
     if (this.context.state === 'suspended') void this.context.resume().catch(() => {})

@@ -30,7 +30,7 @@ main dialog.room {
 .turntable > canvas { opacity: .72 }
 .on-air .turntable > canvas { opacity: 1 }
 .needle { filter: drop-shadow(4px 6px 4px #0009) }
-.record, .label, .label img, .record::after, .label::after { position: absolute; border-radius: 50% }
+.record, .label, .label .jacket, .record::after, .label::after { position: absolute; border-radius: 50% }
 .record {
   inset: 12.7%;
   background: repeating-radial-gradient(circle closest-side, transparent 0 2px,#fff1 2.1px 2.8px, #0003 2.9px 4px),
@@ -40,10 +40,10 @@ main dialog.room {
 }
 .record::after { content: ''; inset: 17%; border: 2px solid #0006; box-shadow: 0 0 0 1px #fff1; pointer-events: none }
 .label { inset: 26%; background: #17191b; box-shadow: 0 0 0 6px #050508, 0 0 0 7px #fff2, 0 0 0 12px #0005 }
-.label img { width: 100%; height: 100%; object-fit: cover; border: 2px solid var(--accent) }
+.label .jacket { width: 100%; height: 100%; object-fit: cover; border: 2px solid var(--accent) }
 .label::after { content: ''; inset: 46%; background: radial-gradient(ellipse at 35% 25%,white,#9c9ca1 32%,#17171f 86%); box-shadow: 1px 2px 5px #000b }
 .room-scope.player { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0,1fr) 22%; gap: 5%; background: none; padding: 6%; box-shadow: none }
-.room-scope img { object-fit: cover; height: 100%; max-width: 100%; aspect-ratio: 1; justify-self: center; border-radius: 7%; box-shadow: 0 16px 42px var(--shadow) }
+.room-scope .jacket { object-fit: cover; height: 100%; max-width: 100%; aspect-ratio: 1; justify-self: center; border-radius: 7%; box-shadow: 0 16px 42px var(--shadow) }
 .room-info { min-width: 0; width: 100%; max-width: 530px }
 .room-state { text-transform: uppercase; letter-spacing: .16em; font-size: 12px; font-weight: 790; color: var(--accent) }
 .room-state i { width: 8px; height: 8px; border-radius: 50%; background: currentColor }

@@ -17,7 +17,7 @@ export function exportProfile(p: Profile, position = p.position) {
   const data = {
     format: 'signalcrate-profile', version: 1, name: p.name,
     settings: {
-      ...settings, volume: p.volume, mix: p.mix, amount: p.amount,
+      ...settings, illustrated: p.illustrated, remainingTime: p.remainingTime, volume: p.volume, mix: p.mix, amount: p.amount,
       gains: p.gains, preamp: p.preamp, preset: p.preset,
       savedEQ: p.savedEQ.map(({ name, preamp, gains }) => ({ name, preamp, gains }))
     },
@@ -74,6 +74,11 @@ function pick<T>(items: readonly T[], key: unknown) {
 
 function restoreSettings(p: Profile, value: unknown) {
   const settings = record(value)
+  // Optional fields keep v1 backups from earlier players usable. Station
+  // addresses stay on the device, outside the portable profile.
+  for (const key of ['illustrated', 'remainingTime'] as const) {
+    if (typeof settings[key] === 'boolean') p[key] = settings[key]
+  }
   for (const key of toggles) {
     const state = settings[key]
     check(typeof state === 'boolean')

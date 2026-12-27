@@ -33,6 +33,9 @@ export function SkinGallery({ profile: p, update }: { profile: Profile; update: 
       <Picker label="Animations" value={p.animations} change={value => update({ animations: value as Motion })}
         items={[{ value: 'system', label: 'Follow system' }, { value: 'always', label: 'Always on' }, { value: 'off', label: 'Off' }]} />
     </div>
+    <label className="cache-setting">Illustrated covers
+      <input type="checkbox" checked={p.illustrated} onChange={event => update({ illustrated: event.target.checked })} />
+    </label>
     <label className="cache-setting">Button sounds
       <input type="checkbox" checked={p.taps} data-sound="taps" onChange={event => update({ taps: event.target.checked })} />
     </label>

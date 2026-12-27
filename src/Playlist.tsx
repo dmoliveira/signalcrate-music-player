@@ -1,21 +1,22 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  ArrowDown, ArrowUp, Check, ListChecks, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
+  ArrowDown, ArrowUp, LocateFixed, Check, ListChecks, Ellipsis, FolderOpen, FolderTree, HardDrive, Heart, ListMusic, ListPlus, Music,
   Play, Plus, Search, SkipForward, Trash2, Undo2, X
 } from 'lucide-react'
 import { formatTime, moveTrack, trackFolder, type Profile, type Track } from './model'
 import { enqueue, moveQueued, removeQueued, selectTrack, toggleFavorite, updateList, type Queue } from './queue'
 import { watchSize } from './resize'
 import { matchTracks } from './search'
+import { Jacket, CoverFan } from './Jacket'
 import { Picker } from './Controls'
 import type { UpdateProfile } from './playback'
 
 type View = 'playlist' | 'queue' | 'favorites' | 'library'
 
-export function Playlist({ profile: p, update, index, available, playing, play, open, aboutTrack, addTracks, subfolders, busy, connect }: {
+export function Playlist({ profile: p, update, index, available, playing, cover, online, play, open, aboutTrack, addTracks, subfolders, busy, connect }: {
   profile: Profile; update: UpdateProfile; index: Map<string, Track>; available: Set<string>
-  playing: boolean; play: (id: string, list: string, folder?: string, matches?: string[]) => void
-  open: (target: 'playlist' | 'sources' | 'files' | 'organize') => void
+  playing: boolean; cover?: string; online: boolean; play: (id: string, list: string, folder?: string, matches?: string[]) => void
+  open: (target: 'jump' | 'online' | 'playlist' | 'sources' | 'files' | 'organize') => void
   addTracks: (ids: string[]) => void
   aboutTrack: (track: Track) => void; subfolders: React.ReactNode; busy: boolean
   connect?: () => void
@@ -134,6 +135,16 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
     setSearch('')
     resetScroll()
   }
+  const [locating, locate] = useState(false)
+  useLayoutEffect(() => {
+    if (!locating) return
+    locate(false)
+    const element = ref.current
+    if (!element || activeIndex < 0) return
+    element.scrollTop = (activeIndex + .5) * window.row - element.clientHeight / 2
+    setWindow(prev => ({ ...prev, top: element.scrollTop }))
+    requestAnimationFrame(() => element.querySelector<HTMLButtonElement>('[aria-current=true]')?.focus({ preventScroll: true }))
+  }, [locating, activeIndex, window.row])
   const previousList = useRef(p.list)
   useLayoutEffect(() => {
     if (previousList.current !== p.list) {
@@ -190,7 +201,8 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <button aria-pressed={view === 'library'} onClick={() => switchView('library')}>Library <span>{library.length}</span></button>
     </div>
     {(p.tracks.length > 0 || search || folder || selection) && <div className="search">
-      <Search size={17} />
+      <button className="jump-icon" aria-label="Search entire library" data-tip="Jump to track · J"
+        onClick={() => open('jump')}><Search size={17} /></button>
       <input placeholder="Find a track" aria-label="Find a track" maxLength={128} value={search} onKeyDown={event => {
         if (event.key === 'Escape') { setSearch(''); resetScroll() }
         if (event.key === 'Enter' && entries.length && !selection) {
@@ -290,16 +302,17 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
           <span>Use the track menu to play a song next or add it to the end.</span></> :
         view === 'favorites' ? <><Heart size={26} /><strong>No favorites yet</strong>
           <span>Click the heart beside a track to save it here.</span></> :
-        <><Music size={26} /><strong>{connect ? 'Play from your mounted folder' : 'Drop a folder or audio files here'}</strong>
+        <>{p.illustrated ? <CoverFan /> : <Music size={26} />}<strong>{connect ? 'Play from your mounted folder' : 'Drop a folder or audio files here'}</strong>
           <span>{connect ? 'Use the folder selected in the Mac launcher.' : 'Drag a mounted network folder from Finder or File Explorer.'}</span>
           <div className="folder-actions">
             <button className={connect ? 'accent' : 'outline'} disabled={busy} onClick={() => connect ? connect() : open('sources')}>
               <FolderOpen />{connect ? 'Connect mounted folder' : 'Add folder'}
             </button>
             {subfolders}
-          </div></>}
+          </div>
+          <button className="listen-online" onClick={() => open('online')}>Open a radio stream</button></>}
     </div>}
-    {entries.length > 0 && <ol ref={ref} aria-label="Tracks" onScroll={event => {
+    {entries.length > 0 && <ol ref={ref} data-jackets={p.illustrated} aria-label="Tracks" onScroll={event => {
       const top = event.currentTarget.scrollTop
       setWindow(prev => ({ ...prev, top }))
       setActionId(undefined)
@@ -307,7 +320,7 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <li aria-hidden="true" className="spacer" style={{ height: first * window.row }} />
       {entries.slice(first, last).map(({ item, ordinal }, i) => {
         const row = first + i
-        const active = item.id === p.current
+        const active = !online && item.id === p.current
         const favorite = favorites.has(item.id)
         const marked = selection?.has(item.id)
         return <li key={item.id} aria-setsize={entries.length} aria-posinset={row + 1}
@@ -337,11 +350,13 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
             <span className="index">{selection ? <i className="mark">{marked && <Check />}</i> : active && playing ? <span className="playing-bars" aria-label="Playing">
               <i /><i /><i /><i />
             </span> : String(ordinal + 1).padStart(2, '0')}</span>
+            {p.illustrated && <Jacket path={item.path} cover={active ? cover : undefined} />}
             <span className="row-label"><strong>{item.title}</strong>
-              <small>{item.artist || item.path.split('/').slice(1, -1).join(' / ')}</small>
+              <small>{item.artist || item.path.split('/').slice(1, -1).join(' / ') || (p.illustrated ? item.source : '')}</small>
             </span>
             <span className={'row-source' + (available.has(item.id) ? '' : ' offline')}>
-              {!available.has(item.id) ? 'Reconnect' : view === 'queue' && priority.has(item.id) ? 'Play next' : item.source}
+              {!available.has(item.id) ? 'Reconnect' : view === 'queue' && priority.has(item.id) ? 'Play next' :
+                p.illustrated ? item.path.match(/\.([a-zA-Z0-9]{2,5})$/)?.[1].toUpperCase() : item.source}
             </span>
             <time>{formatTime(item.duration)}</time>
           </button>
@@ -360,6 +375,14 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       })}
       <li aria-hidden="true" className="spacer" style={{ height: Math.max(0, entries.length - last) * window.row }} />
     </ol>}
+    {entries.length > 0 && !selection && <div className="list-position">
+      <span>{(Math.floor(window.top / window.row) + 1).toLocaleString()}–{Math.min(entries.length,
+        Math.ceil((window.top + window.height) / window.row)).toLocaleString()} of {entries.length.toLocaleString()}</span>
+      {p.current && !online && <button aria-label="Find current track" data-tip="Find current track" onClick={() => {
+        if (activeIndex < 0) { setSelectedFolder(''); switchView('library') }
+        locate(true)
+      }}><LocateFixed />Now playing</button>}
+    </div>}
     {actions && <div className="track-actions" role="group" aria-label="Track actions" onKeyDown={event => {
       if (event.key === 'Escape') {
         setActionId(undefined)

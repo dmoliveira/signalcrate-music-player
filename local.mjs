@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { createReadStream } from 'node:fs'
-import { readdir, realpath, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -82,11 +82,7 @@ async function scanLibrary(recursive, resume, signal, progress) {
   return result
 }
 
-async function stream(req, res, path) {
-  const { size, mtime, mtimeMs } = await stat(path)
-  // Last-Modified is rounded to seconds. Distinguish rapid replacements of a song.
-  res.setHeader('ETag', '"' + size + '-' + Math.round(mtimeMs * 1000) + '"')
-  res.setHeader('Last-Modified', mtime.toUTCString())
+function sendHeaders(req, res, size, type) {
   const range = byteRange(req.headers.range, size)
   res.setHeader('Accept-Ranges', 'bytes')
   if (!range) {
@@ -94,11 +90,25 @@ async function stream(req, res, path) {
     return
   }
   const { start, end } = range
-  const headers = { 'Content-Length': end - start, 'Content-Type': mime[extname(path).toLowerCase()] }
+  const headers = { 'Content-Length': end - start, 'Content-Type': type }
   if (req.headers.range) headers['Content-Range'] = 'bytes ' + start + '-' + (end - 1) + '/' + size
   res.writeHead(req.headers.range ? 206 : 200, headers)
-  if (req.method === 'HEAD' || end === start) return res.end()
-  if (res.destroyed) return
+  if (req.method === 'HEAD' || end === start) {
+    res.end()
+    return
+  }
+  return range
+}
+
+async function stream(req, res, path) {
+  const { size, mtime, mtimeMs } = await stat(path)
+  if (res.destroyed || res.writableEnded) return
+  // Last-Modified is rounded to seconds. Distinguish rapid replacements of a song.
+  res.setHeader('ETag', '"' + size + '-' + Math.round(mtimeMs * 1000) + '"')
+  res.setHeader('Last-Modified', mtime.toUTCString())
+  const range = sendHeaders(req, res, size, mime[extname(path).toLowerCase()])
+  if (!range) return
+  const { start, end } = range
   const source = createReadStream(path, { start, end: end - 1, highWaterMark: 128 * 1024 })
   source.on('error', () => res.destroy())
   res.on('close', () => source.destroy())
@@ -135,6 +145,14 @@ async function serve(req, res) {
     res.writeHead(403).end()
     return
   }
+  if (url.pathname.startsWith(prefix)) {
+    // A disconnected mount can leave an OS read pending long after a client
+    // has gone away. Bound the idle response, including native playback.
+    res.setTimeout(35000, () => {
+      if (res.headersSent) res.destroy()
+      else if (!res.destroyed) res.writeHead(503).end()
+    })
+  }
   if (url.pathname === prefix + 'library') {
     // Only the player opts into progress records. Other callers still get one JSON document.
     const streaming = req.method === 'GET' && req.headers.accept === 'application/x-ndjson'
@@ -152,18 +170,25 @@ async function serve(req, res) {
       url.searchParams.get('resume') === 'true', controller.signal, progress))
     scanQueue = scan.catch(() => {})
     const library = await scan
-    if (res.destroyed) return
+    if (res.destroyed || res.writableEnded) return
     if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify(library) + '\n')
     return
   }
   if (url.pathname.startsWith(prefix)) {
     const item = music.get(url.pathname.slice(prefix.length))
-    if (item && await realpath(item.path) === item.path) return stream(req, res, item.path)
+    if (item && await realpath(item.path) === item.path && !res.destroyed && !res.writableEnded) {
+      return stream(req, res, item.path)
+    }
+    if (res.destroyed || res.writableEnded) return
   }
   if (url.pathname === '/') res.setHeader('X-SignalCrate-Launcher', 'ready')
   const asset = assets.get(url.pathname === '/' ? '/index.html' : url.pathname)
-  if (asset) return stream(req, res, asset)
+  if (asset) {
+    const range = sendHeaders(req, res, asset.bytes.length, asset.type)
+    if (range) res.end(asset.bytes.subarray(range.start, range.end))
+    return
+  }
   res.writeHead(404).end()
 }
 
@@ -174,16 +199,24 @@ if (!selected) {
 }
 const root = await realpath(selected)
 const folder = basename(root)
+// Load only the packaged interface before serving requests. A stalled SMB
+// read can occupy every filesystem worker. Opening the player or Radio must
+// not depend on a free worker. Music still goes through the range reader.
+const bundle = []
 await walk(site, (path, name) => {
-  if (mime[extname(name)]) assets.set('/' + name, path)
+  const type = mime[extname(name)]
+  if (type && !type.startsWith('audio/')) bundle.push({ name, path, type })
 })
+for (const { name, path, type } of bundle) {
+  assets.set('/' + name, { bytes: await readFile(path), type })
+}
 if (!(await stat(root)).isDirectory()) {
   console.error('Choose a mounted music folder.')
   process.exit(1)
 }
 const server = createServer((req, res) => {
   serve(req, res).catch(() => {
-    if (res.destroyed) return
+    if (res.destroyed || res.writableEnded) return
     if (res.headersSent) res.destroy()
     else res.writeHead(503).end()
   })

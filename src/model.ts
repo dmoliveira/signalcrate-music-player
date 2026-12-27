@@ -1,3 +1,4 @@
+import { bookmarks, type Station } from './online.ts'
 import { spaces, type Space } from './acoustics.ts'
 import { colors, type Tone } from './sound.ts'
 
@@ -5,7 +6,7 @@ export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'A
 export type Skin = typeof skins[number]
 export const finishes = ['Classic', 'Glass', 'Titanium', 'Walnut', 'Ceramic'] as const
 export type Finish = typeof finishes[number]
-export const visuals = ['Spectrum', 'Ribbon', 'Prism', 'Aurora'] as const
+export const visuals = ['Spectrum', 'Ribbon', 'Prism', 'Aurora', 'Tape'] as const
 export type Visual = typeof visuals[number]
 export const nextVisual = (current: Visual) => visuals[(visuals.indexOf(current) + 1) % visuals.length]
 export type Motion = 'system' | 'always' | 'off'
@@ -36,6 +37,9 @@ export type Profile = {
   name: string
   skin: Skin
   finish: Finish
+  illustrated: boolean
+  remainingTime: boolean
+  stations: Station[]
   taps: boolean
   ambience: boolean
   space: Space
@@ -106,6 +110,9 @@ export function restoreProfile(profile: Profile): Profile {
     visual: visuals.includes(profile.visual) ? profile.visual : legacyRibbon ? 'Ribbon' : 'Spectrum',
     roomMode: profile.roomMode !== 'Vinyl' && visuals.includes(profile.roomMode) ? profile.roomMode : 'Vinyl',
     finish: finishes.includes(profile.finish) ? profile.finish : 'Classic',
+    illustrated: profile.illustrated !== false,
+    remainingTime: profile.remainingTime === true,
+    stations: bookmarks(profile.stations),
     taps: profile.taps === true,
     ambience: profile.ambience === true && Object.hasOwn(spaces, profile.space),
     space: Object.hasOwn(spaces, profile.space) ? profile.space : 'Studio',
@@ -134,6 +141,7 @@ export function newProfile(name: string): Profile {
   const list = crypto.randomUUID()
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
+    illustrated: true, remainingTime: false, stations: [],
     finish: 'Glass', taps: false, ambience: false, space: 'Studio', mix: 35,
     cacheMiB: 8, networkBlocks: 4, clearOnChange: true, includeSubfolders: true,
     animations: 'system', themedCursor: true, compact: false, rate: 1,

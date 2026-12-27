@@ -13,11 +13,11 @@
 
 # SignalCrate
 
-[**Open the player**](https://dmoliveira.github.io/signalcrate-music-player/) and select music from your computer or a mounted network folder. SignalCrate plays the audio in your browser. No account, upload or music server is required.
+[**Open the player**](https://dmoliveira.github.io/signalcrate-music-player/) to play files from your computer, a mounted network folder or an online source. Press **R** for radio or **J** to find a song in your library. No SignalCrate account is required.
 
 <p align="center">
   <a href="https://dmoliveira.github.io/signalcrate-music-player/">
-    <img src="docs/player.jpg" alt="SignalCrate in Lagoon liquid glass with the Prism visualizer, equalizer and playlist" width="1080">
+    <img src="docs/player.jpg" alt="SignalCrate in Lagoon liquid glass with stereo meters, illustrated track covers, equalizer and playlist" width="1080">
   </a>
 </p>
 
@@ -25,7 +25,7 @@
 
 1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
-3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism** and **Aurora**.
+3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism**, **Aurora** and **Tape**. Click the duration to switch to time remaining.
 4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
 5. Open **Skins** with the palette button. The main player, listening room and mini player share your material and color. Each profile saves its own choices.
 
@@ -33,9 +33,28 @@
   <img src="docs/mini-player.png" alt="Compact mini player in the Arcade skin" width="418">
 </p>
 
+## 📻 Radio, audio links and websites
+
+Choose **Radio** or press **R**. You can start with an empty library. Drop a link or a station list on the main player to review it. No station connects when the panel opens.
+
+- **Live radio** joins a direct HTTPS broadcast. Pause closes the stream and Play rejoins live. Previous and Next switch between saved audio sources.
+- **Audio file** opens a direct recording. Seek when the host and format support it.
+- **Website** opens a site in a new tab. Try the shortcuts for [Rainwave’s OC ReMix channel](https://rainwave.cc/ocremix/) and [OC ReMix](https://ocremix.org/). The site runs its own player.
+- **Preview** reads an M3U or PLS address. You can also choose **Open M3U or PLS** to read a local station list. Review an entry before choosing Play or Save. A preview never starts a station.
+
+Use the stop button beside the clock to return to your paused file and queue. The player uses EQ, effects and meters when the host grants audio processing access. **Direct playback** means the browser is handling the audio without those effects. The browser manages online buffering separately from the local cache.
+
+Save public addresses only. Bookmarks belong to the current browser profile and stay out of backups. See the [radio guide](docs/streaming.md) for supported links, privacy, troubleshooting and the steps for adding a provider.
+
+<p align="center">
+  <img src="docs/radio.jpg" alt="Radio and streams with saved stations, website bookmarks and OC ReMix shortcuts" width="635">
+</p>
+
 ## 🪩 Mix materials and colors
 
 Choose Graphite, Silver, Ultraviolet, Amber, Lagoon or Arcade. Try **Silver + Liquid glass** for frosted controls and moving highlights, **Graphite + Titanium** for brushed metal, **Amber + Walnut** for a vintage receiver or **Silver + Ceramic** for molded keys. **Classic** restores the original finish on any skin.
+
+When a song has no embedded artwork, SignalCrate assigns a sleeve from [16 original illustrations](docs/artwork.md) using its path. Turn off **Illustrated covers** in Skins to use the original placeholder. The player never looks up covers online.
 
 Existing profiles keep their chosen visualizer, finish and color. New profiles start in Graphite with Liquid glass and Prism. On a mouse or trackpad, the themed pointer takes its color from your skin. A tiny meter responds to movement and clicks, then settles. The browser keeps the pointer tip at the exact click position.
 
@@ -50,6 +69,12 @@ Set **Themed cursor** and **Animations** independently. **Follow system** respec
 ## 💿 Listening room
 
 Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum**, **Ribbon** and **Prism** show the album art above the live meter. Prism draws mirrored layers from the current track’s frequency levels. Each profile remembers its chosen view.
+
+Choose **Tape** for a cassette labeled with the current track and two analog meters. The reels exchange tape as you listen or seek. Each needle responds independently to the left or right channel. On a live broadcast the reels turn without implying a known track length. Choose Tape under **Skins → Visualizer** for the small meters in the main and mini windows.
+
+<p align="center">
+  <img src="docs/tape.jpg" alt="SignalCrate Tape view with a moving cassette, stereo level meters and playback controls" width="1080">
+</p>
 
 Choose **Aurora** to watch the current spectrum light up a mountain lake in the colors of your skin. Press **H** or the eye button to hide the controls. Click anywhere, press **H** again or press **Escape** to bring them back. The main player and expanded pop-out have a smaller version of the moving lights.
 
@@ -72,6 +97,8 @@ Drag the waveform to seek, adjust the volume, save a favorite or click **Up next
 - Processing runs locally during playback using Web Audio filters and soft saturation on Rock, Club, Tape and Lo-fi. Space uses a locally generated stereo impulse response, with a new reverb tail after each seek or track change. These effects leave the arrangement, instruments and source files intact.
 
 ## 🎶 Browse your collection
+
+Press **J**, **⌘K** or **Ctrl+K** for **Jump to track**. Search across folders, including approximate title, artist and album matches. Move with the arrow keys, press **Enter** to play once or **Shift+Enter** to put the song next. Your playlist stays in order. Use **Now playing** to reveal the current track even when a filter hides it.
 
 Once you have music, choose **Browse** at the bottom of the player or press **B**. The sleeves are drawn locally from folder paths and playlist IDs. Opening this view never reads audio files or contacts a cover art service.
 
@@ -134,7 +161,7 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 3. Keep the Terminal window open while listening. Use **Music sources → Stop local launcher** or press Control-C in Terminal to stop the local server.
 4. To reopen a running launcher from GitHub Pages, choose **Music sources → Open local player**, then **Connect mounted folder**. The local player keeps its profiles separately from the public site. Use **Refresh local folder** to pick up changes on the share.
 
-The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index.
+The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
 
 The launcher listens on `127.0.0.1:4187` and serves only the folder chosen at startup. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 
@@ -162,7 +189,7 @@ SignalCrate saves profiles and playlist metadata in IndexedDB, with a browser st
 
 1. Click the profile name and choose **Back up**. Keep the JSON file private. It includes relative filenames, folder names, track metadata, playlists, favorites, recent history, the queue, playback position, your sound presets and preferences.
 2. In the destination player, open **Profiles → Restore** and select the backup (up to 24 MiB). Review the counts, choose a unique name and click **Restore copy**. Your current profile stays active.
-3. Switch to the restored profile, open **Music sources** and reconnect the same folders or files. Music, artwork, cached audio, folder permissions and temporary launcher addresses stay out of the backup.
+3. Switch to the restored profile, open **Music sources** and reconnect the same folders or files. Music, artwork, cached audio, folder permissions, radio bookmarks and temporary launcher addresses stay out of the backup.
 
 The browser decides which codecs it can play. For MP3, WAV, AAC, FLAC, Ogg and other formats, support varies by operating system. The waveform builds as you listen from the audio already being played. The seek bar works before the full waveform has been drawn.
 
@@ -178,10 +205,12 @@ npm run build
 npm run preview
 ```
 
+To check the built player in Chromium and WebKit, run `npx playwright install chromium webkit` once and `npm run test:browser` after building. The browser suite uses two loopback origins and synthetic test signals. It needs no real station, library or account.
+
 The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](.github/workflows/pages.yml) tests and builds each push to main, then deploys the static site from `dist/`.
 
 ## 📦 Releases
 
 [by DMZ](https://dmoliveira.github.io/my-cv-public/cv/human/) · [GitHub](https://github.com/dmoliveira/signalcrate-music-player)
 
-See the [release notes](RELEASE_NOTES.md), [v0.10.0 verification and cache measurements](docs/validation-v0.10.0.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).
+See the [release notes](RELEASE_NOTES.md), [v0.11.0 checks](docs/validation-v0.11.0.md), [v0.10.0 verification and cache measurements](docs/validation-v0.10.0.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).

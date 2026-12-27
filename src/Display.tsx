@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Region } from './section'
 import { auroraScene } from './aurora'
 import { watchSize } from './resize'
+import type { Player } from './audio'
+import { TapeMeters } from './TapeDeck'
 import { formatTime, type Profile } from './model'
 
 export function TrackTitle({ title }: { title: string }) {
@@ -21,10 +23,17 @@ export function TrackTitle({ title }: { title: string }) {
   return <strong data-tip={title}><span key={title} ref={ref}>{title}</span></strong>
 }
 
-export function Meter({ analyzer, visual, motion, skin, panorama = false }: {
+type MeterProps = {
+  player?: Player | null
   panorama?: boolean
   analyzer?: AnalyserNode; visual: Profile['visual']; motion: boolean; skin: Profile['skin']
-}) {
+}
+export function Meter(props: MeterProps) {
+  if (props.visual === 'Tape') return <TapeMeters player={props.motion && props.analyzer ? props.player : undefined} />
+  return <Scope {...props} />
+}
+
+function Scope({ analyzer, visual, motion, skin, panorama = false }: MeterProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const element = canvas.current!

@@ -2,9 +2,11 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDownLeft, ChevronDown, ChevronUp, Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { Hints } from './Controls'
-import { Meter, Timeline, TrackTitle } from './Display'
+import { Meter, TrackTitle } from './Display'
+import { Progress } from './Progress'
+import { Jacket } from './Jacket'
 import { Backdrop } from './Materials'
-import { formatTime, nextVisual, type Profile } from './model'
+import { nextVisual, type Profile } from './model'
 import type { UpdateProfile, usePlayback } from './playback'
 import { toggleFavorite } from './queue'
 import { usePointer } from './cursor'
@@ -54,7 +56,7 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   const [wide, setWide] = useState(false)
   const [queue, showQueue] = useState(false)
   const cursors = usePointer(p.skin, p.themedCursor, motion, win)
-  const { track, playing, buffering, cover, position, duration, peaks, engine, index } = playback
+  const { track, playing, buffering, cover, position, online, engine, index } = playback
   const favorite = !!track && p.favorites.includes(track.id)
   const next = index.get(p.requests[0] || p.remaining[0])
   const count = p.requests.length + p.remaining.length
@@ -85,49 +87,45 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
   })
   const sizeLabel = wide ? 'Compress mini player' : 'Expand mini player'
   if (win.closed) return null
-  return createPortal(<main style={cursors} className={'popout' + (wide ? ' expanded' : '') + (wide && queue ? ' queued' : '')} data-skin={p.skin}
+  return createPortal(<main style={cursors} className={'popout' + (wide ? ' expanded' : '') + (wide && queue && !online ? ' queued' : '')} data-skin={p.skin}
     data-motion={motion} data-cursor={p.themedCursor} data-finish={p.finish}>
     {p.finish === 'Glass' && <Backdrop />}
     <Hints doc={win.document} />
     <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Mini player">
       <div className="screen">
         <button className="art" aria-label="Return to player" data-tip="Return to player" onClick={dock}>
-          <img key={track?.id} src={cover || './cover.webp'} alt="" />
+          <Jacket key={track?.id} path={p.illustrated ? track?.path : undefined} cover={cover} />
         </button>
         <div className="track-info">
           <div className="track-top">
             <TrackTitle title={track?.title || 'SignalCrate'} />
-            <button aria-label="Favorite current track" data-tip="Favorite current track" aria-pressed={favorite}
+            {!online && <button aria-label="Favorite current track" data-tip="Favorite current track" aria-pressed={favorite}
               disabled={!track} onClick={() => track && update(prev => toggleFavorite(prev, track.id))}>
               <Heart fill={favorite ? 'currentColor' : 'none'} />
-            </button>
+            </button>}
             <button aria-label={sizeLabel} data-tip={sizeLabel} onClick={resize}>{wide ? <ChevronUp /> : <ChevronDown />}</button>
             <button aria-label="Dock player" data-tip="Dock player" onClick={dock}><ArrowDownLeft /></button>
           </div>
-          <span className="source">{buffering ? 'Buffering…' : track?.artist || track?.source || 'Choose a track in the main player'}</span>
-          {wide && !queue && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ visual: nextVisual(p.visual) })}>
-            <Meter analyzer={playing ? engine.current?.analyzer : undefined} visual={p.visual} skin={p.skin} motion={motion} />
+          <span className="source">{online?.problem || (buffering ? 'Buffering…' : track?.artist || track?.source || 'Choose a track in the main player')}</span>
+          {wide && (!queue || online) && <button className="visual" aria-label="Switch visualizer" onClick={() => update({ visual: nextVisual(p.visual) })}>
+            <Meter player={engine.current} analyzer={playing && !online?.direct ? engine.current?.analyzer : undefined} visual={p.visual} skin={p.skin} motion={motion} />
           </button>}
         </div>
       </div>
-      {wide && queue && <div className="quick-queue" role="group" aria-label="Upcoming tracks">
+      {wide && queue && !online && <div className="quick-queue" role="group" aria-label="Upcoming tracks">
         {upcoming.map((id, i) => <button key={id} onClick={() => {
           void playback.play(id, 'queue')
           showQueue(false)
         }}><span>{String(i + 1).padStart(2, '0')}</span><strong>{index.get(id)?.title}</strong><Play /></button>)}
         {!count && <small>End of queue</small>}
       </div>}
-      <div className="progress">
-        <time>{formatTime(position)}</time>
-        <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
-        <time>{formatTime(track?.duration)}</time>
-      </div>
+      <Progress profile={p} playback={playback} update={update} />
       <div className="controls">
-        <button aria-label="Previous" disabled={!track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
+        <button aria-label="Previous" disabled={online ? !playback.stationStep : !track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
         <button className="play" aria-label={playing ? 'Pause' : ready ? 'Play' : 'Choose music'} onClick={play}>
           {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
         </button>
-        <button aria-label="Next" disabled={!next && p.repeat !== 'All'} onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
+        <button aria-label="Next" disabled={online ? !playback.stationStep : !next && p.repeat !== 'All'} onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
         <div className="volume">
           <button aria-label={p.muted ? 'Unmute' : 'Mute'} onClick={mute}>{p.muted ? <VolumeX /> : <Volume2 />}</button>
           <input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={p.muted ? 0 : p.volume}
@@ -136,7 +134,9 @@ export function MiniPlayer({ win, dock, playback, profile: p, update, motion }: 
             onChange={e => update({ volume: e.target.valueAsNumber, muted: false })} />
         </div>
       </div>
-      {wide && <button className="upcoming" aria-label="Mini queue" aria-expanded={queue}
+      {wide && online && <button className="upcoming" disabled={!playback.stationStep} onClick={() => playback.step(1)}>
+        <ListMusic />{playback.stationStep ? 'Next stream · ' + playback.stationStep.name : 'No more saved streams'}</button>}
+      {wide && !online && <button className="upcoming" aria-label="Mini queue" aria-expanded={queue}
         data-tip={queue ? 'Back to visualizer' : 'Show up to 20 upcoming tracks'} onClick={() => showQueue(!queue)}>
         <ListMusic /><span>Up next · {count}</span><strong>{queue ? 'Back to visualizer' : next?.title || 'End of queue'}</strong>
       </button>}

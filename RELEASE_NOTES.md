@@ -1,3 +1,17 @@
+# SignalCrate v0.11.0
+
+- 📻 Press **R** to open **Radio & streams**. Play a direct HTTPS station or audio file, save public addresses per profile, or open a music site in its own tab. Rainwave and OC ReMix have dedicated shortcuts.
+- 🎚️ Stations that allow processing use your EQ, effects and meters. Other hosts can play in direct mode when supported. Pause disconnects live radio. **Return to local music** brings back your paused track and queue.
+- 📄 Drop a link or station list onto the player, paste an M3U or PLS address, or open a downloaded station list. Choose an entry before playing or saving anything. Saved addresses stay out of profile exports.
+- 📁 On the Mac, a stalled share no longer ties up delivery of the player interface. The launcher serves the bundled controls, artwork and Radio from memory. Music still streams on demand.
+- 📼 Open the listening room with **V** and select **Tape**. The reels follow playback and seeking. Two analog meters track the left and right audio channels. Choose Tape in **Skins** for compact meters on the main and mini players.
+- 🎨 Sixteen illustrated sleeves give tracks without artwork a consistent cover. Embedded art takes priority. Turn off **Illustrated covers** in Skins for the original fallback.
+- 🔎 Press **J**, **⌘K** or **Ctrl+K** to search the full library. **Enter** plays the selection and **Shift+Enter** queues it next. **Now playing** locates the current song, even outside your filtered view. Click the duration to switch to remaining time.
+
+Use direct links you have permission to play. Websites keep control of their own players. The browser manages online buffering separately from the file cache. Restart the Mac launcher from the updated download to use the new version locally.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.11.0/SignalCrate-Mac.zip) · [Radio guide](https://github.com/dmoliveira/signalcrate-music-player/blob/v0.11.0/docs/streaming.md)
+
 # SignalCrate v0.10.0
 
 - 🗃️ **Playback cache** shows memory by track, audio buffered ahead and retry activity. Clear an earlier song, release all earlier tracks, empty the cache or turn it off. The default stays at 8 MiB per tab with automatic clearing on track change. The ceiling is now 128 MiB.

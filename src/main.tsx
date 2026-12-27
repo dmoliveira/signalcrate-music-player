@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  AppWindow, ArrowDownAZ, LibraryBig, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
+  Radio, Search, AppWindow, ArrowDownAZ, LibraryBig, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
   Palette, Pause, Play, RefreshCw, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
@@ -18,7 +18,12 @@ import { Backdrop, shine } from './Materials'
 import { Hints, Picker } from './Controls'
 import { SkinGallery } from './Skins'
 import { MiniPlayer, usePopout } from './Popout'
-import { Meter, Timeline, TrackTitle } from './Display'
+import { Meter, TrackTitle } from './Display'
+import { Progress } from './Progress'
+import { OnlinePanel } from './OnlinePanel'
+import { droppedLink, listLimit, stationDraft, type OnlineDraft } from './online'
+import { Jump } from './JumpPanel'
+import { Jacket } from './Jacket'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, stopLauncher } from './launcher'
 import { formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
@@ -37,6 +42,8 @@ import './materials.css'
 import './browse.css'
 import './cache.css'
 import './aurora.css'
+import './library.css'
+import './online.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -115,7 +122,7 @@ type Props = {
 }
 
 const titles = {
-  browse: 'Browse music', profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
+  online: 'Radio & streams', jump: 'Jump to track', browse: 'Browse music', profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
   track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
   delete: 'Delete playlist?', duplicate: 'Duplicate playlist', import: 'Import playlist'
@@ -123,9 +130,16 @@ const titles = {
 
 function Deck({ profile: p, update, profiles, select, create, error, motion }: Props) {
   const [room, setRoom] = useState(false)
-  const [imported, setImported] = useState<ReturnType<typeof importM3U>>()
+  const [imported, setImported] = useState<ReturnType<typeof importM3U> & { radio?: OnlineDraft }>()
+  const [onlineDraft, setOnlineDraft] = useState<OnlineDraft>()
   const playlistInput = useRef<HTMLInputElement>(null)
   const [modal, setModal] = useState<keyof typeof titles>()
+  useEffect(() => {
+    // A dropped or imported address can be a one-time link. Release the
+    // draft as soon as the modal has been dismissed.
+    if (modal !== 'online') setOnlineDraft(undefined)
+    if (modal !== 'import') setImported(undefined)
+  }, [modal])
   const [notice, setNotice] = useState('')
   const [localName, setLocalName] = useState('')
   const [lastScan, setLastScan] = useState<number>()
@@ -154,7 +168,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     setModal('sources')
   }
   const playback = usePlayback({ profile: p, update, sources: files.current, unavailable, notify: setNotice })
-  const { track, index, duration, position, playing, buffering, peaks, cover, engine, cache, timer } = playback
+  const { track, index, duration, position, playing, buffering, cover, engine, cache, timer, online } = playback
 
   useEffect(() => {
     let mounted = true
@@ -182,10 +196,27 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   useEffect(() => { if (!track) setRoom(false) }, [track])
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (modal || room || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      if (modal || room || event.defaultPrevented || event.altKey || event.isComposing) return
+      if (event.ctrlKey || event.metaKey) {
+        if (!event.repeat && event.key.toLowerCase() === 'k' && p.tracks.length) {
+          event.preventDefault()
+          setModal('jump')
+        }
+        return
+      }
       if (!event.repeat && !(event.target as Element)?.closest?.('input:not([type=range])') &&
           playback.regionKey(event.key)) { event.preventDefault(); return }
       if (event.target instanceof Element && event.target.closest('input, [role=combobox][aria-expanded=true]')) return
+      if (!event.repeat && event.key.toLowerCase() === 'j' && p.tracks.length) {
+        event.preventDefault()
+        setModal('jump')
+        return
+      }
+      if (!event.repeat && event.key.toLowerCase() === 'r') {
+        event.preventDefault()
+        setModal('online')
+        return
+      }
       if (event.key.toLowerCase() === 'b' && p.tracks.length && !event.repeat) {
         setModal('browse')
         return
@@ -209,7 +240,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       else if (event.key.toLowerCase() === 'm') update({ muted: !p.muted })
       else if (event.key.toLowerCase() === 'n') playback.step(1)
       else if (event.key.toLowerCase() === 'p') playback.step(-1)
-      else if (event.key.toLowerCase() === 'f' && track) update(prev => toggleFavorite(prev, track.id))
+      else if (event.key.toLowerCase() === 'f' && track && !online) update(prev => toggleFavorite(prev, track.id))
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
@@ -231,14 +262,24 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   }
   async function readPlaylist(file: File) {
     try {
-      if (!/\.m3u8?$/i.test(file.name) || file.size > playlistLimit) {
-        setNotice('Choose an M3U or M3U8 playlist up to 4 MiB.')
+      if (!/\.(?:m3u8?|pls)$/i.test(file.name) || file.size > playlistLimit) {
+        setNotice('Choose an M3U or M3U8 playlist up to 4 MiB or a PLS list up to 256 KiB.')
         setModal(undefined)
         return
       }
-      const result = importM3U(await file.text(), p.tracks)
+      const pls = /\.pls$/i.test(file.name)
+      const text = pls && file.size > listLimit ? '' : await file.text()
+      const links = pls || /^\s*(?:https?:\/\/|#EXT-X-)/im.test(text)
+      const draft = links ? stationDraft(text, file.size) : undefined
+      if (draft && (pls || /^\s*#EXT-X-/im.test(text) || text.split(/\r\n?|\n/).every(line =>
+        !line.trim() || /^\s*(?:#|;|https?:\/\/)/i.test(line)))) {
+        setOnlineDraft(draft)
+        setModal('online')
+        return
+      }
+      const result = importM3U(text, p.tracks)
       if (!result.name) result.name = file.name.replace(/\.m3u8?$/i, '').trim().slice(0, 40) || 'Imported playlist'
-      setImported(result)
+      setImported({ ...result, radio: draft?.preview ? draft : undefined })
       setModal('import')
     } catch {
       setNotice('Could not read the playlist. Check that the file is available.')
@@ -259,7 +300,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     update(prev => mergeTracks(prev, tracks, folder, p.includeSubfolders))
     setNotice('')
     setModal(undefined)
-    if (autoplay && !folder && !p.current && !list.tracks.length) {
+    if (autoplay && !online && !folder && !p.current && !list.tracks.length) {
       void playback.playImported(mergeTracks(p, tracks, folder, p.includeSubfolders), tracks[0])
     }
   }
@@ -357,11 +398,19 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   async function dropMusic(data: DataTransfer) {
     if (busy) return
     const input = Array.from(data.files)
+    if (!input.length && data.types.includes('text/uri-list')) {
+      const link = droppedLink(data.getData('text/uri-list'))
+      if (link) {
+        setOnlineDraft({ link })
+        setModal('online')
+      } else setNotice('Drop an HTTPS station, track or website link without a login.')
+      return
+    }
     // Capture entries during the drop event, before the browser revokes access.
     const entries = Array.from(data.items, item => item.webkitGetAsEntry?.())
     const dirs = entries.filter((item): item is FileSystemDirectoryEntry => !!item?.isDirectory)
     if (!dirs.length) {
-      if (input.length === 1 && /\.m3u8?$/i.test(input[0].name)) void readPlaylist(input[0])
+      if (input.length === 1 && /\.(?:m3u8?|pls)$/i.test(input[0].name)) void readPlaylist(input[0])
       else if (input.length) addFiles(input)
       return
     }
@@ -444,7 +493,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     setModal(undefined)
   }
   const inputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    addFiles(Array.from(event.target.files || []))
+    const files = Array.from(event.target.files || [])
+    if (event.target === fileInput.current && files.length === 1 && /\.(?:m3u8?|pls)$/i.test(files[0].name)) void readPlaylist(files[0])
+    else addFiles(files)
     event.target.value = ''
   }
   const subfolders = <label className="folder-setting">
@@ -452,8 +503,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       onChange={event => update({ includeSubfolders: event.target.checked })} />
     Include subfolders
   </label>
-  const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void) =>
-    <button aria-label={title} data-tip={title} aria-pressed={pressed} onClick={action}>{icon}</button>
+  const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void, disabled = false) =>
+    <button disabled={disabled} aria-label={title} data-tip={title} aria-pressed={pressed} onClick={action}>{icon}</button>
   const connect = isLauncher && !localName
   const scanStatus = reading || 'Reading folder…'
   const favorite = track && p.favorites.includes(track.id)
@@ -480,9 +531,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       setDragging(false)
       if (event.dataTransfer.files.length || event.dataTransfer.items.length) void dropMusic(event.dataTransfer)
     }}>
-    <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
+    <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus,.m3u,.m3u8,.pls" onChange={inputChange} />
     <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
-    <input hidden type="file" accept=".m3u,.m3u8" ref={playlistInput} onChange={event => {
+    <input hidden type="file" accept=".m3u,.m3u8,.pls" ref={playlistInput} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
       if (file) void readPlaylist(file)
@@ -494,6 +545,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <span aria-hidden="true" className="logo-bars"><i /><i /><i /><i /><i /></span>
         SignalCrate
       </h1>
+      {!!p.tracks.length && <button className="jump-launch" aria-label="Jump to track" data-tip="Jump to track · J"
+        aria-keyshortcuts="J Control+K Meta+K" onClick={() => setModal('jump')}><Search />Jump to track <kbd>J</kbd></button>}
       <button className="profile" onClick={() => setModal('profiles')}><UserRound /><span>{p.name}</span><ChevronDown /></button>
       <button data-tip="Skins" aria-label="Skins" onClick={() => setModal('skins')}><Palette /></button>
       <button data-tip="Help" aria-label="Help" onClick={() => setModal('help')}><CircleHelp /></button>
@@ -508,48 +561,45 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       <section className={'panel player' + (playing ? ' on-air' : '')} aria-label="Player">
         <div className="screen">
           <button className="art" aria-label={track ? 'Now playing details' : 'Add music'} data-tip={track ? 'Now playing details' : 'Add music'} onClick={() => {
-            if (track) { setDetails(track); setModal('track') }
+            if (online) setModal('online')
+            else if (track) { setDetails(track); setModal('track') }
             else setModal('sources')
           }}>
-            <img key={track?.id || 'idle'} src={cover || './cover.webp'} alt="" onError={event => {
-              if (cover) event.currentTarget.src = './cover.webp'
-            }} />
+            <Jacket key={track?.id} path={p.illustrated ? track?.path : undefined} cover={cover} />
           </button>
           <div className="track-info">
             <div className="track-top">
               <TrackTitle title={track?.title || 'Choose your music'} />
-              {track && settings('Favorite current track', <Heart fill={favorite ? 'currentColor' : 'none'} />,
+              {online ? <button aria-label="Manage current stream" data-tip="Manage current stream" onClick={() => setModal('online')}>
+                <Radio /></button> : track && settings('Favorite current track', <Heart fill={favorite ? 'currentColor' : 'none'} />,
                 !!favorite, () => update(prev => toggleFavorite(prev, track.id)))}
             </div>
-            <span className="source">{buffering ? 'Buffering…' : track
+            <span className="source">{buffering ? online?.status === 'connecting' ? 'Connecting…' : 'Buffering…'
+              : online ? (online.direct ? 'Direct · ' : online.live ? 'Radio · ' : 'Online · ') + online.track.source : track
               ? [track.artist, track.album].filter(Boolean).join(' · ') || track.source
-              : 'Local files and network folders'}</span>
+              : 'Files, network folders and radio'}</span>
             <button className="visual" aria-label="Switch visualizer" data-tip={'Show ' + nextVisual(p.visual)}
               onClick={() => update({ visual: nextVisual(p.visual) })}>
               <span aria-hidden="true" className={'tape ' + (!track ? 'idle' : buffering ? 'buffering' : playing ? 'playing' : 'paused')}
                 style={{ backgroundImage: 'url(./tape-states.webp)', '--speed': p.rate } as CSSProperties}>
                 <i className="reel left" /><i className="reel right" />
               </span>
-              <Meter analyzer={playing && !room ? engine.current?.analyzer : undefined} visual={p.visual} motion={motion} skin={p.skin} />
+              <Meter player={engine.current} analyzer={playing && !room && !online?.direct ? engine.current?.analyzer : undefined} visual={p.visual} motion={motion} skin={p.skin} />
             </button>
           </div>
         </div>
-        <div className="progress">
-          <time>{formatTime(position)}</time>
-          <Timeline key={track?.id} region={playback.region} buffered={playback.buffered} peaks={peaks} position={position} duration={duration} seek={playback.seek} skin={p.skin} />
-          <time>{formatTime(track?.duration)}</time>
-        </div>
+        <Progress profile={p} playback={playback} update={update} />
         <div className="controls">
-          {settings('Shuffle', <Shuffle />, p.shuffle, () => update(toggleShuffle))}
-          <button aria-label="Previous" data-tip="Previous" disabled={!track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
+          {settings('Shuffle', <Shuffle />, p.shuffle, () => update(toggleShuffle), !!online)}
+          <button aria-label="Previous" data-tip={online ? 'Previous saved stream' : 'Previous'} disabled={online ? !playback.stationStep : !track} onClick={() => playback.step(-1)}><SkipBack fill="currentColor" /></button>
           <button className="play" aria-label={playing ? 'Pause' : 'Play'} data-tip={playing ? 'Pause' : 'Play'}
             onClick={() => track || list.tracks.length || p.requests.length ? void playback.playPause() : fileInput.current?.click()}>
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </button>
-          <button aria-label="Next" data-tip="Next" disabled={!list.tracks.length && !p.requests.length && !p.remaining.length}
+          <button aria-label="Next" data-tip={online ? 'Next saved stream' : 'Next'} disabled={online ? !playback.stationStep : !list.tracks.length && !p.requests.length && !p.remaining.length}
             onClick={() => playback.step(1)}><SkipForward fill="currentColor" /></button>
           {settings('Repeat: ' + p.repeat, p.repeat === 'One' ? <Repeat1 /> : <Repeat />, p.repeat !== 'Off',
-            () => update({ repeat: p.repeat === 'Off' ? 'All' : p.repeat === 'All' ? 'One' : 'Off' }))}
+            () => update({ repeat: p.repeat === 'Off' ? 'All' : p.repeat === 'All' ? 'One' : 'Off' }), !!online)}
         </div>
         <div className="tools">
           <div className="volume">
@@ -562,8 +612,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
               onChange={event => update({ volume: event.target.valueAsNumber, muted: false })} />
             <span aria-hidden="true">{p.muted ? 0 : Math.round(p.volume * 100)}%</span>
           </div>
-          <button className="speed" data-tip="Playback speed, A–B loop and sleep timer" aria-label="Playback settings" onClick={() => setModal('playback')}>
-            {timer ? <><Clock />{formatTime(timer)}</> : playback.region?.end ? 'A–B' : p.rate + '×'}
+          <button className="speed" data-tip={online?.live ? 'Sleep timer' : 'Playback settings'} aria-label="Playback settings" onClick={() => setModal('playback')}>
+            {timer ? <><Clock />{formatTime(timer)}</> : online?.live ? <Clock /> : playback.region?.end ? 'A–B' : p.rate + '×'}
           </button>
           <button aria-label="Listening room" data-tip="Listening room · V" className="room-launch"
             disabled={!track} onClick={() => setRoom(true)}><Disc3 /></button>
@@ -573,7 +623,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             () => update({ showQueue: p.compact || !p.showQueue, compact: false }))}
         </div>
       </section>
-      {p.showEq && !p.compact && <Equalizer profile={p} update={update} openSpace={() => setModal('space')} />}
+      {online && (online.problem || online.direct || online.status === 'waiting') && <div className="online-message" role="status">
+        <span>{online.problem || (online.status === 'waiting' ? 'Waiting for the stream…' : 'Direct playback · This host does not allow effects or live meters.')}</span>
+        {(online.problem || online.status === 'waiting') && <button className="outline" onClick={() => playback.retry()}>Retry</button>}
+        {online.problem && <a target="_blank" rel="noreferrer" href={online.item.url}>Open link</a>}
+      </div>}
+      {p.showEq && !p.compact && !online?.direct && <Equalizer profile={p} update={update} openSpace={() => setModal('space')} />}
     </div>
     {(notice || error || playback.slow) && !busy && <div className="notice" role="status">
       {error ? <><span>{error}</span><button className="outline" onClick={() => setModal('profiles')}>Profiles</button></> : (playback.slow ? <>
@@ -583,7 +638,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {!playback.slow && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
     </div>}
     {p.showQueue && !p.compact && <Playlist profile={p} update={update} index={index} available={available}
-      playing={playing} play={playback.play} busy={busy} subfolders={subfolders}
+      playing={playing && !online} cover={cover} online={!!online} play={playback.play} busy={busy} subfolders={subfolders}
       connect={connect ? openLocalLibrary : undefined}
       open={target => target === 'files' ? fileInput.current?.click() : setModal(target)}
       addTracks={ids => { setPending(ids); setModal('add') }}
@@ -591,6 +646,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     <footer>
       {p.tracks.length > 0 && <button className="browse-button" aria-label="Browse music" data-tip="Browse music · B"
         onClick={() => setModal('browse')}><LibraryBig />Browse</button>}
+      <button className="radio-launch" aria-label="Radio and streams" aria-pressed={!!online}
+        data-tip="Radio and streams · R" aria-keyshortcuts="R" onClick={() => setModal('online')}><Radio />Radio</button>
       <button aria-label="Music sources" data-tip="Music sources" onClick={() => setModal('sources')}>
         <FolderOpen /><span className="source-text">Music sources</span>
         {localName && !busy && <span className="connected"><i />{localName}</span>}
@@ -608,6 +665,16 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       <a href={release} target="_blank" rel="noreferrer">GitHub</a>
     </div>
     {modal && <Dialog title={titles[modal]} close={() => setModal(undefined)}>
+      {modal === 'online' && <OnlinePanel profile={p} update={update} active={online} draft={onlineDraft}
+        play={station => { playback.tune(station); setModal(undefined) }}
+        stop={() => { playback.leaveOnline(); setModal(undefined) }} />}
+      {modal === 'jump' && <Jump profile={p} index={index} cover={cover} available={available} choose={(id, next) => {
+        setModal(undefined)
+        if (next) {
+          update(prev => enqueue(prev, id, true))
+          setNotice('Queued “' + index.get(id)?.title + '” next for local playback.')
+        } else void playback.jump(id)
+      }} />}
       {modal === 'browse' && <BrowseMusic profile={p} index={index} available={available}
         play={(ids, title, id) => {
           setModal(undefined)
@@ -660,6 +727,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           <dt>Duplicates skipped</dt><dd>{imported.duplicates}</dd>
         </dl>
         <p>Only existing library tracks are used. External links are skipped.</p>
+        {imported.radio && <button className="outline" onClick={() => {
+          setOnlineDraft(imported.radio)
+          setModal('online')
+        }}><Radio />Review online links separately</button>}
         {!!imported.ids.length && <form noValidate onSubmit={addName}>
           <input name="name" aria-label="Playlist name" autoFocus maxLength={40} defaultValue={imported.name} />
           <button className="accent">Import</button>
@@ -691,7 +762,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <input name="name" autoFocus defaultValue={modal === 'rename' ? list.name : modal === 'duplicate' ? list.name.slice(0, 33) + ' copy' : ''} required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
         <button className="accent">{modal === 'rename' ? 'Save' : modal === 'add' ? 'Create and add' : 'Create'}</button>
       </form>}
-      {modal === 'profiles' && <ProfileBackup profile={p} profiles={profiles} position={position}
+      {modal === 'profiles' && <ProfileBackup profile={p} profiles={profiles} position={playback.localPosition}
         restore={(name, copy) => {
           create(name, copy)
           setModal(undefined)
@@ -706,11 +777,11 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <button className="outline" onClick={() => setModal(undefined)}>Done</button>
       </>}
       {modal === 'playback' && <>
-        <div className="cache-setting">Playback speed
+        {!online?.live && <div className="cache-setting">Playback speed
           <Picker label="Playback speed" value={String(p.rate)} change={value => update({ rate: Number(value) })}
             items={speeds.map(rate => ({ value: String(rate), label: rate + '×' }))} />
-        </div>
-        {track && duration > 0 && <LoopControls playback={playback} skin={p.skin} />}
+        </div>}
+        {!online && track && duration > 0 && <LoopControls playback={playback} skin={p.skin} />}
         <h3>Sleep timer</h3>
         <p>{timer ? 'Pausing in ' + formatTime(timer) : 'Pause playback after a set time.'}</p>
         <div className="timer-options">
@@ -721,7 +792,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       </>}
       {modal === 'track' && details && <>
         <div className="details">
-          <img src={details.id === track?.id && cover ? cover : './cover.webp'} alt="" />
+          <Jacket path={p.illustrated ? details.path : undefined} cover={details.id === track?.id ? cover : undefined} />
           <div><h3>{details.title}</h3>
             {details.artist && <p>{details.artist}</p>}
             {details.album && <p>{details.album}</p>}
@@ -758,6 +829,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           </button>
           <p className="picker-hint">If Chrome says “Upload”, it’s asking for local access. The player reads your files on this device.</p>
         </>}
+        <button className="choice" onClick={() => setModal('online')}><Radio />Open stream or website</button>
         {subfolders}
         {p.folders.filter(name => name !== localName).map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
           <RefreshCw />{name}<span>{saved.has(name) ? 'Refresh' : 'Reconnect'}</span>
@@ -783,6 +855,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {modal === 'help' && <>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
+        <p>Press R for radio or drop a link onto the player to review it. Preview station lists from M3U and PLS files or links. Pause disconnects a live station. Use the stop icon beside the clock to return to your local track.</p>
+        <p>Press J to jump to any track. Use the arrow keys, then Enter to play or Shift+Enter to queue it next. Click the duration to switch to time remaining.</p>
         <p>Press B to browse folders and playlists. Fresh picks draws up to 25 connected tracks outside your recent history. Open a collection to play, queue or save any filtered selection.</p>
         <p>Open Listening room with the record button or V. Choose Aurora for a full-screen landscape. Press H to hide the controls and click anywhere to bring them back. Press Escape to return.</p>
         <p>Drop an M3U or M3U8 file to match tracks already in the library. The playlist menu also lets you export an M3U8 file.</p>
@@ -806,8 +880,12 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
-  }, [])
-  return <dialog ref={ref} aria-label={title} onCancel={close} onClick={event => {
+    ref.current?.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true })
+  }, [title])
+  return <dialog ref={ref} aria-label={title} onCancel={event => {
+    // Cancelling a file picker must leave the containing dialog open.
+    if (event.target === event.currentTarget) close()
+  }} onClick={event => {
     if (event.target === event.currentTarget) {
       const box = event.currentTarget.getBoundingClientRect()
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close()

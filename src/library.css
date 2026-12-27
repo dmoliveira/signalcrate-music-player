@@ -1,0 +1,137 @@
+/* One local 4 × 4 atlas. Embedded art is layered in only after a file plays. */
+.jacket {
+  display: block; aspect-ratio: 1; flex: 0 0 auto;
+  border-radius: 16%; overflow: hidden; background-color: var(--inset);
+}
+.jacket[data-cell] { background-image: url('/jackets.webp'); background-size: 424% 424%; background-repeat: no-repeat }
+.jacket img { display: block; width: 100%; height: 100%; object-fit: cover }
+.art { align-self: center }
+.art .jacket { position: absolute; inset: 0; border-radius: inherit }
+.details .jacket { width: 90px }
+.label .jacket { border-radius: 50% }
+.room-scope .jacket { width: auto; min-height: 0 }
+.jacket.room-light { aspect-ratio: auto; border-radius: 0 }
+.jacket.room-light[data-cell] { display: none }
+.cover-fan { display: flex; align-items: center; justify-content: center; height: 112px; margin-bottom: 12px }
+.cover-fan .jacket {
+  width: 95px; margin: 0 -18px; border-radius: 10%; border: 1px solid #ffffff38;
+  box-shadow: 0 12px 24px #08102255; transform: translateY(5px) rotate(-15deg);
+}
+.cover-fan .jacket:nth-child(2) { width: 108px; z-index: 1; transform: translateY(-5px) rotate(-2deg) }
+.cover-fan .jacket:last-child { transform: translateY(5px) rotate(14deg) }
+main[data-motion=true] .cover-fan .jacket { transition: transform .36s ease-out }
+main[data-motion=true] .playlist:has(.empty):hover .cover-fan .jacket:first-child { transform: translate(-8px,3px) rotate(-19deg) }
+main[data-motion=true] .playlist:has(.empty):hover .cover-fan .jacket:last-child { transform: translate(8px,4px) rotate(18deg) }
+.empty .listen-online { min-height: 28px; padding-block: 4px; font-size: 13px; color: var(--accent) }
+@media (max-height: 660px), (max-width: 980px) {
+  .empty:has(.cover-fan) { padding: 14px; gap: 5px }
+  .cover-fan { height: 78px; margin: 0 0 7px }
+  .cover-fan .jacket { width: 66px; margin-inline: -11px }
+  .cover-fan .jacket:nth-child(2) { width: 76px }
+}
+
+/* Preserve the virtual row height when the user switches cover styles. */
+ol[data-jackets=true] .row {
+  grid-template-columns: 32px 37px minmax(0,1fr) auto 42px;
+  grid-template-areas: "number art name type time"; gap: 9px; padding: 4px 5px;
+}
+ol[data-jackets=true] .index { grid-area: number; justify-self: center; font-size: 11px }
+ol[data-jackets=true] .row > .jacket {
+  grid-area: art; width: 100%; pointer-events: none; box-shadow: inset 0 0 0 1px #fff2, 0 2px 4px #03071638;
+}
+ol[data-jackets=true] .row-label { grid-area: name }
+ol[data-jackets=true] .row-label small { margin-top: 2px; font-size: 12px; line-height: 1.35 }
+ol[data-jackets=true] .row-source {
+  display: block; grid-area: type; font-size: 10px; font-weight: 760; letter-spacing: .04em;
+  opacity: .93; line-height: 1.4;
+}
+ol[data-jackets=true] .row-source:not(.offline):not(:empty) { padding: 2px 4px; border-radius: 5px; background: color-mix(in srgb,var(--text) 6%, transparent) }
+ol[data-jackets=true] .row time { grid-area: time }
+ol[data-jackets=true] .active .jacket { outline: 1px solid var(--accent); outline-offset: 1px }
+ol[data-jackets=true] .active { background: linear-gradient(100deg, color-mix(in srgb,var(--accent) 16%,transparent), var(--selected)) }
+@media (min-width:720px) and (max-width:1080px), (max-width:575px) {
+  ol[data-jackets=true] .row { grid-template-columns: 37px minmax(0,1fr) auto; grid-template-areas:"art name time"; gap: 10px }
+  ol[data-jackets=true] .row-source:not(.offline) { display: none }
+  ol[data-jackets=true] li:is([data-priority],:has(.offline)) .row { grid-template-areas: "art name type" }
+  ol[data-jackets=true] li:is([data-priority],:has(.offline)) .row-source { display: block; letter-spacing: 0 }
+  ol[data-jackets=true] li:is([data-priority],:has(.offline)) time { display: none }
+  ol[data-jackets=true] .index { display: none }
+  ol[data-jackets=true] .row .index:has(.playing-bars, .mark) {
+    grid-area: art; display: grid; position: relative; z-index: 1; place-items: center;
+    background: #0309109c; width: 100%; height: auto; aspect-ratio: 1; border-radius: 16%;
+  }
+  .row .index .mark { border-color: white; background-color: var(--surface) }
+  .marked .row .index .mark { background: var(--accent) }
+  .row .index .playing-bars i { background: white }
+}
+@media (min-width:720px) and (max-height:650px) {
+  ol[data-jackets=true] .row .jacket { width: 33px; justify-self: center }
+}
+@media (max-width:719px) {
+  ol[data-jackets=true] { --row-height: 55px }
+  ol[data-jackets=true] .row-label small { font-size: 11px }
+}
+@media (max-width:350px) {
+  ol[data-jackets=true] .row { grid-template-columns: 32px minmax(0,1fr) auto; gap: 7px }
+}
+.list-position {
+  flex: none; margin-top: auto; display: flex; justify-content: space-between; align-items: center;
+  border-top: 1px solid var(--line); padding: 3px 16px 5px;
+  min-height: 34px; font-size: 12px; color: var(--muted); font-weight: 630;
+}
+.list-position button { padding: 3px 5px; font-size: 12px; min-height: 27px; color: var(--accent) }
+.list-position button svg { height: 15px; width: 15px }
+@media (min-width:720px) {
+  .deck:has(.console .eq) .playlist:has(ol) { contain: size; min-height: 395px }
+  .deck:not(.compact):not(.single):has(.console .eq) .playlist ol { max-height: none; flex: 1; margin-bottom: 3px }
+}
+@media (min-width:720px) and (max-height:590px) {
+  .list-position { padding: 1px 10px; min-height: 28px }
+}
+.progress .time-mode { padding: 0; min-height: 24px; min-width: 0; color: var(--muted); justify-content: end }
+.progress .time-mode time { color: inherit }
+.progress .time-mode:disabled { opacity: 1 }
+main[data-motion=true] .art .jacket img { animation: artwork-in .4s ease-out }
+main .deck header button.jump-launch {
+  width: min(20vw,212px); min-width: 160px; justify-content: start; gap: 9px; margin-right: 12px;
+  border: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 7px 10px 7px 13px;
+}
+button.jump-launch svg { width: 16px; height: 16px }
+kbd {
+  display: inline-block; padding: 1px 5px; min-width: 20px; border-radius: 5px; font-family: inherit;
+  font-size: 11px; font-weight: 750; border: 1px solid color-mix(in srgb,currentColor 24%,transparent);
+}
+.jump-launch kbd { margin-left: auto }
+.deck:is(.compact,.single) .jump-launch { display: none }
+.search .jump-icon { margin-left: -4px; padding-inline: 2px }
+@media (max-width:719px) {
+  main .deck header button.jump-launch { display: none }
+}
+dialog:has(.jump) { width: min(560px, 95vw) }
+.jump-search {
+  border: 1px solid var(--line); color: var(--muted); overflow: hidden; border-radius: 14px;
+  background: var(--inset); display: flex; padding: 5px 12px; align-items: center; gap: 10px;
+}
+.jump-search:focus-within { border-color: var(--accent) }
+.jump-search svg { width: 19px }
+.jump-search input { width: 0; flex: 1; padding: 7px 0; font-size: 16px; color: var(--text); border: 0; background: transparent; outline: none }
+.jump-count, .jump-actions { display: flex; gap: 8px; align-items: center; justify-content: end }
+.jump-count { font-size: 12px; color: var(--muted); padding: 4px 0; min-height: 32px }
+.jump-count button { min-height: 25px; font-size: 12px; padding: 4px }
+.jump-count span:first-child { margin-right: auto; font-weight: 720 }
+.jump-list { max-height: min(47dvh,390px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.jump-list button { width: 100%; padding: 7px 9px; min-height: 54px; text-align: left; gap: 12px; border-radius: 12px }
+.jump-list button[aria-selected=true] { color: var(--accent); background: var(--selected) }
+.jump-list span:not(.jacket) { display: grid; flex: 1; min-width: 0; gap: 2px }
+.jump-list :is(strong, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.jump-list .jacket { width: 38px }
+.jump-list small { color: var(--muted); font-weight: 540 }
+.jump-actions { padding-top: 12px; margin-top: 8px; border-top: 1px solid var(--line) }
+.jump-actions button { border-radius: 20px; gap: 10px; padding: 9px 16px }
+@media (max-width:440px) {
+  dialog:has(.jump) { padding: 12px }
+  .jump-actions { justify-content: space-between }
+  .jump-actions button { gap: 6px; font-size: 13px; padding: 10px 14px }
+  .jump-actions kbd { display: none }
+  .jump-search input { font-size: 14px }
+}
