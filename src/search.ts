@@ -5,7 +5,9 @@ function normalize(value: string) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
-function fieldsFor(track: Track) {
+type SearchEntry = Pick<Track, 'title' | 'path' | 'artist' | 'album'>
+
+function fieldsFor(track: SearchEntry) {
   return [track.title, track.artist, track.album, track.path].flatMap((value, index) => {
     if (!value) return []
     const text = normalize(value)
@@ -15,7 +17,7 @@ function fieldsFor(track: Track) {
 }
 
 // Immutable track objects keep their index until tags change or the library is released.
-const cache = new WeakMap<Track, ReturnType<typeof fieldsFor>>()
+const cache = new WeakMap<SearchEntry, ReturnType<typeof fieldsFor>>()
 
 // Bounded edit distance, including adjacent transpositions. Reuse three rows across words.
 function edits(term: string, word: string, limit: number, rows: Uint16Array[]) {
@@ -50,13 +52,13 @@ export function matchTracks(query: string) {
   const phrase = normalize(query)
   if (!phrase) {
     const literal = query.trim().toLowerCase()
-    return (track: Track) => [track.title, track.artist, track.album, track.path].some(s => s?.toLowerCase().includes(literal)) ? 0 : Infinity
+    return (track: SearchEntry) => [track.title, track.artist, track.album, track.path].some(s => s?.toLowerCase().includes(literal)) ? 0 : Infinity
   }
   const terms = [...new Set(phrase.split(' '))]
   // A share often repeats artist and directory names thousands of times per search.
   const distances = new Map<string, Map<string, number>>()
   const rows = Array.from({ length: 3 }, () => new Uint16Array(36))
-  return (track: Track) => {
+  return (track: SearchEntry) => {
     let fields = cache.get(track)
     if (!fields) {
       fields = fieldsFor(track)

@@ -23,38 +23,63 @@ let music = new Map()
 let scanQueue = Promise.resolve()
 const assets = new Map()
 
-async function walk(root, directory, visit, recursive = true, onSkip) {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === '$RECYCLE.BIN' || entry.isSymbolicLink()) continue
-    const path = join(directory, entry.name)
-    if (entry.isDirectory() && recursive) {
+// Read at most four directories at a time, even on a deeply nested share.
+async function walk(root, visit, { recursive = true, progress, signal, onSkip } = {}) {
+  const directories = [root]
+  let completed = 0
+  for (let i = 0; i < directories.length;) {
+    signal?.throwIfAborted()
+    const batch = directories.slice(i, i + 4)
+    i += batch.length
+    await Promise.all(batch.map(async directory => {
+      let entries
       try {
-        await walk(root, path, visit, recursive, onSkip)
+        entries = await readdir(directory, { withFileTypes: true })
       } catch (error) {
-        if (!onSkip) throw error
+        if (directory === root || !onSkip) throw error
         onSkip()
+        return
       }
-    } else if (entry.isFile()) {
-      visit(path, relative(root, path).split(sep).join('/'))
-    }
+      signal?.throwIfAborted()
+      for (const entry of entries) {
+        if (entry.name.startsWith('.') || entry.name === '$RECYCLE.BIN' || entry.isSymbolicLink()) continue
+        const path = join(directory, entry.name)
+        if (entry.isDirectory() && recursive) directories.push(path)
+        else if (entry.isFile()) visit(path, relative(root, path).split(sep).join('/'))
+      }
+      progress?.(++completed)
+    }))
   }
 }
 
-async function scanLibrary(recursive) {
+// Only this launcher's most recent complete index is eligible for reuse.
+// It contains opaque stream URLs and relative names, never audio bytes.
+let snapshot
+async function scanLibrary(recursive, resume, signal, progress) {
+  signal.throwIfAborted()
+  if (resume && snapshot && (snapshot.recursive || !recursive) && (await stat(root)).isDirectory()) {
+    // A preview of the root must not replace a complete index for another tab.
+    const items = recursive ? snapshot.items : snapshot.items.filter(item => !item.name.includes('/'))
+    return { ...snapshot, items, recursive, reused: true }
+  }
+  snapshot = undefined
   const previous = new Map([...music].map(([id, file]) => [file.path, id]))
   const found = new Map()
   let skipped = 0
-  await walk(root, root, (path, name) => {
+  await walk(root, (path, name) => {
     if (!mime[extname(name).toLowerCase()]?.startsWith('audio/')) return
     found.set(previous.get(path) || randomUUID(), { name, path })
-  }, recursive, () => { skipped++ })
+  }, { recursive, signal, progress: folders => progress(folders, found.size), onSkip: () => { skipped++ } })
+  signal.throwIfAborted()
   const items = [...found].map(([id, file]) => ({ name: file.name, url: prefix + id }))
   // Keep existing URLs usable during a shallow or incomplete scan.
   for (const [id, file] of music) {
     if (skipped || (!recursive && file.name.includes('/'))) found.set(id, file)
   }
   music = found
-  return { folder, items, skipped }
+  const result = { folder, items, skipped, recursive, scannedAt: Date.now() }
+  if (!skipped && items.length) snapshot = result
+  return result
 }
 
 async function stream(req, res, path) {
@@ -108,11 +133,25 @@ async function serve(req, res) {
     return
   }
   if (url.pathname === prefix + 'library') {
+    // Only the player opts into progress records. Other callers still get one JSON document.
+    const streaming = req.method === 'GET' && req.headers.accept === 'application/x-ndjson'
+    const controller = new AbortController()
+    res.once('close', () => controller.abort())
+    let last = 0
+    function progress(folders, tracks) {
+      if (!streaming || res.destroyed || res.writableNeedDrain || Date.now() - last < 400) return
+      last = Date.now()
+      if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
+      res.write(JSON.stringify({ folders, tracks }) + '\n')
+    }
     // Serialize simultaneous refreshes so a slow scan cannot overwrite a newer one.
-    const scan = scanQueue.then(() => scanLibrary(url.searchParams.get('recursive') !== 'false'))
+    const scan = scanQueue.then(() => scanLibrary(url.searchParams.get('recursive') !== 'false',
+      url.searchParams.get('resume') === 'true', controller.signal, progress))
     scanQueue = scan.catch(() => {})
     const library = await scan
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(library))
+    if (res.destroyed) return
+    if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(library) + '\n')
     return
   }
   if (url.pathname.startsWith(prefix)) {
@@ -132,7 +171,7 @@ if (!selected) {
 }
 const root = await realpath(selected)
 const folder = basename(root)
-await walk(site, site, (path, name) => {
+await walk(site, (path, name) => {
   if (mime[extname(name)]) assets.set('/' + name, path)
 })
 if (!(await stat(root)).isDirectory()) {
@@ -141,6 +180,7 @@ if (!(await stat(root)).isDirectory()) {
 }
 const server = createServer((req, res) => {
   serve(req, res).catch(() => {
+    if (res.destroyed) return
     if (res.headersSent) res.destroy()
     else res.writeHead(503).end()
   })

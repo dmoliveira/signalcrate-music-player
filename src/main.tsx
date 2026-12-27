@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  AppWindow, ArrowDownAZ, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
+  AppWindow, ArrowDownAZ, LibraryBig, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
   Palette, Pause, Play, RefreshCw, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
@@ -9,6 +9,7 @@ import { usePointer } from './cursor'
 import { registerStreams } from './stream'
 import { exportM3U, importM3U, playlistLimit } from './m3u'
 import { ListeningRoom } from './ListeningRoom'
+import { BrowseMusic } from './Browser'
 import { Equalizer, SpacePanel } from './Equalizer'
 import { Backdrop, shine } from './Materials'
 import { Hints, Picker } from './Controls'
@@ -20,7 +21,7 @@ import { connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMo
 import { cacheSizes, formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
 import { readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
-import { addToPlaylist, deletePlaylist, toggleFavorite, toggleShuffle, updateList } from './queue'
+import { addToPlaylist, deletePlaylist, enqueue, toggleFavorite, toggleShuffle, updateList } from './queue'
 import { Playlist } from './Playlist'
 import { version } from '../package.json'
 import '@fontsource-variable/manrope'
@@ -30,6 +31,7 @@ import './controls.css'
 import './skins.css'
 import './room.css'
 import './materials.css'
+import './browse.css'
 
 const release = 'https://github.com/dmoliveira/signalcrate-music-player'
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -106,7 +108,7 @@ type Props = {
 }
 
 const titles = {
-  profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
+  browse: 'Browse music', profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
   track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
   delete: 'Delete playlist?', duplicate: 'Duplicate playlist', import: 'Import playlist'
@@ -119,6 +121,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const [modal, setModal] = useState<keyof typeof titles>()
   const [notice, setNotice] = useState('')
   const [localName, setLocalName] = useState('')
+  const [lastScan, setLastScan] = useState<number>()
+  const [reused, setReused] = useState(false)
   const localLibrary = useRef('')
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState('')
@@ -173,6 +177,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     function keyboard(event: KeyboardEvent) {
       if (modal || room || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
         (event.target instanceof Element && event.target.closest('input, [role=combobox][aria-expanded=true]'))) return
+      if (event.key.toLowerCase() === 'b' && p.tracks.length && !event.repeat) {
+        setModal('browse')
+        return
+      }
       if (event.key.toLowerCase() === 'v' && track && !event.repeat) {
         setRoom(true)
         return
@@ -262,9 +270,16 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     for (const [id, file] of result.handles) files.current.set(id, file)
     setAvailable(new Set(files.current.keys()))
     update(prev => mergeTracks(prev, result.tracks, name, p.includeSubfolders, preview || !!result.skipped))
-    setModal(undefined)
+    setModal(current => current === 'sources' ? undefined : current)
     setNotice(result.skipped ? 'Some items could not be read. Previous playlist entries were kept.' : '')
     return true
+  }
+  function cancelScan() {
+    scanRequest.current?.abort()
+    scanRequest.current = null
+    setBusy(false)
+    setReading('')
+    setNotice('Scan stopped. You can refresh the folder in Music sources.')
   }
   async function openLocalLibrary() {
     if (!isLauncher || busy) return
@@ -275,10 +290,16 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     setReading('Connecting to the mounted folder…')
     try {
       const url = await connectLauncher(request.signal)
+      request.signal.throwIfAborted()
       localLibrary.current = url
+      const progress = (folders: number, tracks: number) => {
+        if (request.signal.aborted) return
+        setReading(folders.toLocaleString() + (folders === 1 ? ' folder' : ' folders') +
+          ' · ' + tracks.toLocaleString() + (tracks === 1 ? ' track' : ' tracks'))
+      }
       if (p.includeSubfolders && !p.tracks.length) {
         // Expose top-level songs immediately while the rest of the share is being read.
-        const preview = await readMountedFolder(url, false, request.signal)
+        const preview = await readMountedFolder(url, false, request.signal, true, progress)
         if (request.signal.aborted) return
         if (preview.tracks.length) {
           addFolder(preview.folder, preview, true)
@@ -286,15 +307,21 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         }
       }
       setReading(p.includeSubfolders ? 'Reading subfolders…' : 'Reading folder…')
-      const result = await readMountedFolder(url, p.includeSubfolders, request.signal)
+      const result = await readMountedFolder(url, p.includeSubfolders, request.signal, !localName, progress)
       if (request.signal.aborted) return
-      if (addFolder(result.folder, result)) setLocalName(result.folder)
+      // A reused index can restore access but is never proof a track has disappeared.
+      if (addFolder(result.folder, result, result.reused)) {
+        setLocalName(result.folder)
+        setLastScan(result.scannedAt)
+        setReused(!!result.reused)
+      }
     } catch {
       if (!request.signal.aborted) {
         setNotice('The local player cannot reach the folder. Check the mounted share and reopen SignalCrate.command.')
       }
     } finally {
       if (!request.signal.aborted) {
+        scanRequest.current = null
         setBusy(false)
         setReading('')
       }
@@ -310,6 +337,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       }
       setAvailable(new Set(files.current.keys()))
       setLocalName('')
+      setLastScan(undefined)
       localLibrary.current = ''
       setModal(undefined)
       setNotice('Local launcher stopped. Open SignalCrate.command to listen again.')
@@ -547,11 +575,16 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       open={target => target === 'files' ? fileInput.current?.click() : setModal(target)}
       addTracks={ids => { setPending(ids); setModal('add') }}
       aboutTrack={item => { setDetails(item); setModal('track') }} />}
-    <footer><button aria-label="Music sources" onClick={() => setModal('sources')}>
-        <FolderOpen />Music sources
+    <footer>
+      {p.tracks.length > 0 && <button className="browse-button" aria-label="Browse music" data-tip="Browse music · B"
+        onClick={() => setModal('browse')}><LibraryBig />Browse</button>}
+      <button aria-label="Music sources" data-tip="Music sources" onClick={() => setModal('sources')}>
+        <FolderOpen /><span className="source-text">Music sources</span>
         {localName && !busy && <span className="connected"><i />{localName}</span>}
       </button>
-      {busy && <span className="scan-status" role="status"><i />{scanStatus}</span>}
+      {busy && <div className="scan-status"><i /><span role="status">{scanStatus}</span>
+        {scanRequest.current && <button aria-label="Cancel scan" data-tip="Cancel scan" onClick={cancelScan}><X /></button>}
+      </div>}
       <button className="cache-link" data-tip="Playback cache" aria-label="Playback cache" onClick={() => setModal('cache')}>
         <HardDrive />{p.cacheMiB ? (cache.bytes / 1048576).toFixed(1) + ' / ' + p.cacheMiB + ' MiB' : 'Cache off'}
       </button>
@@ -562,6 +595,18 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       <a href={release} target="_blank" rel="noreferrer">GitHub</a>
     </div>
     {modal && <Dialog title={titles[modal]} close={() => setModal(undefined)}>
+      {modal === 'browse' && <BrowseMusic profile={p} index={index} available={available}
+        play={(ids, title, id) => {
+          setModal(undefined)
+          void playback.play(id, 'library', undefined, ids, title)
+        }}
+        queue={ids => {
+          update(prev => enqueue(prev, ids, true))
+          setNotice('Queued ' + ids.length + (ids.length === 1 ? ' track' : ' tracks') + ' to play next.')
+          setModal(undefined)
+        }}
+        save={ids => { setPending(ids); setModal('add') }}
+        reconnect={() => setModal('sources')} />}
       {modal === 'profiles' && <>
         <p>Each profile has its own playlists and settings in this browser.</p>
         {profiles.map(item => <button key={item.id} className="choice" aria-pressed={p.id === item.id}
@@ -698,6 +743,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             <RefreshCw />{localName ? 'Refresh local folder' : 'Connect mounted folder'}
             {localName && <span>{localName}</span>}
           </button>
+          {lastScan && !busy && <p className="last-scan">
+            {reused ? 'Reconnected using the index from ' : 'Last scan on '}{new Date(lastScan).toLocaleString()}.
+            {' '}Refresh to find changes on the share.
+          </p>}
         </> : <>
           <p>Choose a mounted folder or drag it from Finder or File Explorer onto the player.</p>
           {folderPicker && <button className="choice" disabled={busy} onClick={() => void importFolder()}>
@@ -728,10 +777,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           </div>
         </div>}
         {(notice || busy) && <p role="status">{busy ? scanStatus : notice}</p>}
+        {busy && scanRequest.current && <button className="outline" onClick={cancelScan}>Cancel scan</button>}
       </>}
       {modal === 'help' && <>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
+        <p>Press B to browse folders and playlists. Fresh picks draws up to 25 connected tracks outside your recent history. Open a collection to play, queue or save any filtered selection.</p>
         <p>Open Listening room with the record button or V. Switch between Vinyl, Spectrum, Ribbon and Prism. Press Escape to return.</p>
         <p>Drop an M3U or M3U8 file to match tracks already in the library. The playlist menu also lets you export an M3U8 file.</p>
         <p>Start a search match to play through those results. Clear the search to keep browsing. Choose Up next → Exit search mix to return to the full source.</p>

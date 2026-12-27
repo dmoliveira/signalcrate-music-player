@@ -76,6 +76,7 @@ export type Profile = {
   playingList?: string
   playingFolder?: string
   playingMatches?: string[]
+  playingMix?: string
 }
 export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 
@@ -108,6 +109,7 @@ export function restoreProfile(profile: Profile): Profile {
     ambience: profile.ambience === true && Object.hasOwn(spaces, profile.space),
     space: Object.hasOwn(spaces, profile.space) ? profile.space : 'Studio',
     mix: Number.isFinite(profile.mix) ? Math.max(0, Math.min(100, profile.mix)) : 35,
+    playingMix: Array.isArray(profile.playingMatches) && typeof profile.playingMix === 'string' ? profile.playingMix : undefined,
     playingMatches: Array.isArray(profile.playingMatches) ? [...new Set(keep(profile.playingMatches))] : undefined,
     skin: skins.includes(profile.skin) ? profile.skin : 'Graphite',
     savedEQ: Array.isArray(profile.savedEQ) ? profile.savedEQ : [],
@@ -197,6 +199,7 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
   return {
     ...profile, folderLists, tracks: [...all.values()], lists, folders, current, position: current ? profile.position : 0,
     playingMatches: current && profile.playingMatches ? keep(profile.playingMatches) : undefined,
+    playingMix: current ? profile.playingMix : undefined,
     playingFolder: current ? profile.playingFolder : undefined,
     favorites: keep(profile.favorites), history: keep(profile.history), requests: keep(profile.requests), remaining
   }

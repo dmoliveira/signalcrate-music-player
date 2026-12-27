@@ -209,12 +209,13 @@ export function Playlist({ profile: p, update, index, available, playing, play, 
       <button aria-label="Save search results" onClick={() => addTracks(resultIds)}><ListPlus />Save</button>
     </div>}
     {!selection && !search && view === 'queue' && p.playingMatches && <div className="bulk" role="group" aria-label="Playback scope">
-      <span>Playing {p.playingMatches.length} search {p.playingMatches.length === 1 ? 'match' : 'matches'}</span>
+      {p.playingMix ? <span className="mix-title">Playing {p.playingMix}</span>
+        : <span>Playing {p.playingMatches.length} search {p.playingMatches.length === 1 ? 'match' : 'matches'}</span>}
       <button className="outline" onClick={() => update(prev => {
         if (!prev.current) return prev
         const reset = selectTrack(prev, prev.current, prev.playingList || prev.list, prev.playingFolder)
         return { ...reset, position: prev.position }
-      })}>Exit search mix</button>
+      })}>{p.playingMix ? 'Exit mix' : 'Exit search mix'}</button>
     </div>}
     {selection && <div className="bulk" role="group" aria-label="Selected tracks">
       {removing ? <>

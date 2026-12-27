@@ -1,3 +1,14 @@
+# SignalCrate v0.9.0
+
+- 💿 Press **B** or choose **Browse** to explore folders and playlists as illustrated record sleeves. Find a collection by name or parent folder, then narrow its tracks with a second search.
+- 🎲 **Fresh picks** draws up to 25 connected tracks outside your recent history. Use **New picks** to draw again. **Recent tracks** and **Favorites** keep familiar music close.
+- 🎧 **Play**, **Play next** and **Save** work across the entire filtered selection, including later pages. Use **Up next → Exit mix** to return to the library.
+- 🗂️ The Mac launcher scans up to four folders at once, shows folder and track counts, and lets you cancel a scan. Reopening the player can reuse the running launcher's last complete index. Choose **Music sources → Refresh local folder** after changing files on the share.
+
+The index lives in launcher memory and holds names and stream addresses. Playback still reads audio on demand. Restart the Mac launcher with the new download to get the scan improvements.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.9.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.8.0
 
 - 🫧 **Liquid glass** brings translucent panels, rounded controls and highlights that follow your pointer. Combine **Classic**, **Liquid glass**, **Titanium**, **Walnut** or **Ceramic** with any of the six colors in **Skins**.

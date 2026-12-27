@@ -26,8 +26,8 @@ function remember(profile: Profile, id: string) {
     : profile.history
 }
 
-export function selectTrack(profile: Profile, id: string, list: string, folder?: string, matches?: string[]): Profile {
-  const selected = { ...profile, playingList: list, playingFolder: folder, playingMatches: matches }
+export function selectTrack(profile: Profile, id: string, list: string, folder?: string, matches?: string[], mix?: string): Profile {
+  const selected = { ...profile, playingList: list, playingFolder: folder, playingMatches: matches, playingMix: matches ? mix : undefined }
   const order = sourceOrder(selected)
   const requests = profile.requests.filter(track => track !== id)
   const manual = new Set(requests)
@@ -101,7 +101,7 @@ export function previousTrack(profile: Profile): Profile | undefined {
     const order = sourceOrder(profile)
     const i = order.indexOf(profile.current || '')
     const previous = order[i - 1] || (profile.repeat === 'All' ? order.at(-1) : undefined)
-    return previous ? selectTrack(profile, previous, profile.playingList || profile.list, profile.playingFolder, profile.playingMatches) : undefined
+    return previous ? selectTrack(profile, previous, profile.playingList || profile.list, profile.playingFolder, profile.playingMatches, profile.playingMix) : undefined
   }
   const requests = profile.requests.filter(id => id !== last && id !== profile.current)
   if (profile.current && profile.current !== last) requests.unshift(profile.current)
@@ -156,7 +156,7 @@ export function deletePlaylist(profile: Profile): Profile {
   const folderLists = profile.folderLists.filter(item => item.list !== profile.list)
   // A deletion never interrupts the current song or discards explicit play-next requests.
   const change = profile.playingList === profile.list
-    ? { playingList: lists[0].id, playingFolder: undefined, playingMatches: undefined, remaining: [] } : {}
+    ? { playingList: lists[0].id, playingFolder: undefined, playingMatches: undefined, playingMix: undefined, remaining: [] } : {}
   return { ...profile, lists, list: lists[0].id, folderLists, ...change }
 }
 

@@ -63,6 +63,19 @@ Drag the waveform to seek, adjust the volume, save a favorite or click **Up next
 - The EQ switch bypasses the graphic EQ independently. **Reset EQ and sound** returns to Flat and turns off the sound filter and room reflections.
 - Processing runs locally during playback using Web Audio filters and soft saturation on Rock, Club, Tape and Lo-fi. Space uses a locally generated stereo impulse response, with a new reverb tail after each seek or track change. These effects leave the arrangement, instruments and source files intact.
 
+## 🎶 Browse your collection
+
+Once you have music, choose **Browse** at the bottom of the player or press **B**. The sleeves are drawn locally from folder paths and playlist IDs. Opening this view never reads audio files or contacts a cover art service.
+
+<p align="center">
+  <img src="docs/browse.jpg" alt="Browse music in Lagoon with three featured mixes, illustrated sleeves and vinyl records" width="900">
+</p>
+
+- **Fresh picks** draws up to 25 connected tracks, excluding the current track and the last 100 entries in your playback history. Use the circular arrow to draw again. **Recent tracks** shows each track once, most recent first.
+- Filter by **Folders** or **Playlists**, then search for a name or a parent folder. A folder card groups tracks directly inside that folder. Subfolders with tracks have their own cards. Loose files appear together under **Local files**.
+- Open a sleeve to search inside it. **Play** and **Play next** use all matching connected tracks across every page. **Play next** skips the current track. **Save** includes offline matches, so you can organize music while the drive is disconnected.
+- During a mix, **Up next** shows its name. Choose **Exit mix** to continue through your library from the current track. Your original playlists stay intact.
+
 ## 🗂️ Organize music
 
 - **Library** contains every imported track, including ones removed from a playlist. Search by title, artist, album and file path in any word order. Search tolerates missing accents and small spelling errors. Details from tags appear as you listen. Press Enter for the best match or Escape to clear.
@@ -104,6 +117,8 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 2. If the picker is unavailable, open Terminal, drag **SignalCrate.command** into the window, type a space, drag the music folder into the same window and press Return. From a built checkout you can also run `./SignalCrate.command "/Volumes/Music/Albums"`.
 3. Keep the Terminal window open while listening. Use **Music sources → Stop local launcher** or press Control-C in Terminal to stop the local server.
 4. To reopen a running launcher from GitHub Pages, choose **Music sources → Open local player**, then **Connect mounted folder**. The local player keeps its profiles separately from the public site. Use **Refresh local folder** to pick up changes on the share.
+
+The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index.
 
 The launcher listens on `127.0.0.1:4187` and serves only the folder chosen at startup. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 

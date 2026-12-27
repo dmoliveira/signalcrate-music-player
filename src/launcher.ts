@@ -1,4 +1,5 @@
 import { byPath, describe } from './files'
+import { readManifest, type Progress } from './manifest'
 
 export const launcherOrigin = 'http://127.0.0.1:4187'
 export const isLauncher = location.origin === launcherOrigin
@@ -16,13 +17,13 @@ export function hasLauncherSession() {
 }
 
 export async function connectLauncher(signal: AbortSignal) {
-  if (launch) return '/local/' + launch[1] + '/library'
   const response = await fetch('/connect', { method: 'POST', headers: { 'X-SignalCrate': 'connect' }, signal })
   if (!response.ok) throw new Error('Launcher unavailable')
   const { library } = await response.json() as { library: string }
   if (!/^\/local\/[a-f0-9-]{36}\/library$/.test(library)) throw new Error('Unknown launcher')
   try {
     sessionStorage.setItem(sessionKey, 'yes')
+    if (launch) history.replaceState(history.state, '', location.pathname + location.search)
   } catch {
     // The current tab can still play the music with storage disabled.
   }
@@ -41,12 +42,13 @@ export async function stopLauncher(library: string) {
   }
 }
 
-export async function readMountedFolder(url: string, recursive: boolean, signal: AbortSignal) {
-  const response = await fetch(url + '?recursive=' + recursive, { signal })
+export async function readMountedFolder(url: string, recursive: boolean, signal: AbortSignal, resume: boolean, progress: Progress) {
+  const response = await fetch(url + '?recursive=' + recursive + '&resume=' + resume, {
+    signal, headers: { Accept: 'application/x-ndjson' }
+  })
   if (!response.ok) throw new Error('Folder unavailable')
-  const { folder, items, skipped } = await response.json() as {
-    folder: string; items: { name: string; url: string }[]; skipped: number
-  }
+  const { folder, items, skipped, scannedAt, reused } = await readManifest(response, progress)
+  signal.throwIfAborted()
   const handles = new Map<string, string>()
   const tracks = items.map(item => {
     const track = describe(folder + '/' + item.name, folder)
@@ -54,5 +56,5 @@ export async function readMountedFolder(url: string, recursive: boolean, signal:
     return track
   })
   tracks.sort(byPath)
-  return { folder, tracks, handles, skipped }
+  return { folder, tracks, handles, skipped, scannedAt, reused }
 }
