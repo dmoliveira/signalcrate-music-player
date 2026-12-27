@@ -40,6 +40,7 @@ export type Profile = {
   current?: string
   position: number
   folders: string[]
+  includeSubfolders: boolean
 }
 export const cacheSizes = [0, 1, 2, 4, 8, 16, 32, 64]
 
@@ -47,14 +48,15 @@ export function restoreProfile(profile: Profile): Profile {
   return {
     ...profile,
     cacheMiB: cacheSizes.includes(profile.cacheMiB) ? profile.cacheMiB : 8,
-    clearOnChange: profile.clearOnChange !== false
+    clearOnChange: profile.clearOnChange !== false,
+    includeSubfolders: profile.includeSubfolders !== false
   }
 }
 export function newProfile(name: string): Profile {
   const list = crypto.randomUUID()
   return {
     id: crypto.randomUUID(), name, skin: 'Graphite', volume: 0.7, muted: false,
-    cacheMiB: 8, clearOnChange: true,
+    cacheMiB: 8, clearOnChange: true, includeSubfolders: true,
     repeat: 'Off', shuffle: false, eq: true, preset: 'Flat', gains: [...presets.Flat],
     preamp: 0, showEq: true, showQueue: true, ribbon: false, tracks: [],
     list, lists: [{ id: list, name: 'My playlist', tracks: [] }], position: 0, folders: []
@@ -68,13 +70,15 @@ export function formatTime(value?: number) {
   return (hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes) +
     ':' + String(seconds % 60).padStart(2, '0')
 }
-export function mergeTracks(profile: Profile, incoming: Track[], folder?: string) {
+export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true) {
   const all = new Map(profile.tracks.map(track => [track.id, track]))
   const found = new Set(incoming.map(track => track.id))
   const removed = new Set<string>()
   if (folder) {
     for (const track of profile.tracks) {
-      if (track.folder === folder && !found.has(track.id)) {
+      // A shallow scan cannot establish that a nested file was removed.
+      if (track.folder !== folder || (!recursive && track.path.split('/').length > 2)) continue
+      if (!found.has(track.id)) {
         all.delete(track.id)
         removed.add(track.id)
       }

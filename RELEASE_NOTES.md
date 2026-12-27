@@ -1,3 +1,13 @@
+# SignalCrate v0.2.1
+
+- 📁 Drag a mounted folder from Finder or File Explorer onto the player. SignalCrate reads nested folders and handles collections with more than 100 entries.
+- 🎧 **Include subfolders** is enabled by default. Turn it off before importing or refreshing to scan only the selected folder's top level. The choice is saved per profile.
+- 🔄 The Music sources dialog offers the standard browser folder picker alongside read-only access when supported. Use it or drag the folder if the native picker disables Open.
+
+An SMB share still needs to be mounted and readable by the browser. Dropped folders may need to be selected again after a reload.
+
+[Open SignalCrate](https://dmoliveira.github.io/signalcrate-music-player/) · [Source](https://github.com/dmoliveira/signalcrate-music-player)
+
 # SignalCrate v0.2.0
 
 - 📡 Play files from mounted network folders using read-only access where supported. The player reads requested ranges in 128 KiB chunks and uses a direct file URL when the streaming worker is unavailable.

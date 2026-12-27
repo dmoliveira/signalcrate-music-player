@@ -6,21 +6,28 @@ export type Folder = FileSystemDirectoryHandle & {
   requestPermission(options: { mode: 'read' }): Promise<PermissionState>
 }
 
-export const folderPicker = (window as Window & {
+export const folderPicker = (globalThis as typeof globalThis & {
   showDirectoryPicker?: (options: { mode: 'read' }) => Promise<Folder>
-}).showDirectoryPicker?.bind(window)
+}).showDirectoryPicker?.bind(globalThis)
 
 const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
-export function collect(files: File[], folder?: string) {
-  const entries = files.filter(file => supported.test(file.name) || file.type.startsWith('audio/'))
-  return entries.map(file => {
-    const path = file.webkitRelativePath || file.name
-    const source = folder || 'Local files'
-    const id = JSON.stringify([folder || '', path, folder ? 0 : file.size, folder ? 0 : file.lastModified])
-    return { track: { id, path, source, folder, title: file.name.replace(supported, '') }, file }
-  })
+function describe(path: string, folder?: string, file?: File): Track {
+  const name = path.split('/').pop()!
+  const id = JSON.stringify([folder || '', path, folder ? 0 : file?.size, folder ? 0 : file?.lastModified])
+  return { id, path, source: folder || 'Local files', folder, title: name.replace(supported, '') }
 }
-export async function scan(root: Folder) {
+
+export function collect(files: File[], folder?: string, recursive = true) {
+  const entries = files.filter(file => {
+    if (!recursive && folder && file.webkitRelativePath.split('/').length > 2) return false
+    return supported.test(file.name) || file.type.startsWith('audio/')
+  })
+  return entries.map(file => ({
+    track: describe(file.webkitRelativePath || file.name, folder, file), file
+  }))
+}
+
+export async function scan(root: Folder, recursive = true) {
   const tracks: Track[] = []
   const handles = new Map<string, FileSystemFileHandle>()
   async function walk(dir: Folder, relative: string) {
@@ -28,11 +35,41 @@ export async function scan(root: Folder) {
       if (item.name.startsWith('.')) continue
       const path = relative + item.name
       if (item.kind === 'directory') {
-        await walk(item as Folder, path + '/')
+        if (recursive) await walk(item as Folder, path + '/')
       } else if (supported.test(item.name)) {
-        const id = JSON.stringify([root.name, path, 0, 0])
-        tracks.push({ id, path, folder: root.name, source: root.name, title: item.name.replace(supported, '') })
-        handles.set(id, item as FileSystemFileHandle)
+        const track = describe(path, root.name)
+        tracks.push(track)
+        handles.set(track.id, item as FileSystemFileHandle)
+      }
+    }
+  }
+  await walk(root, root.name + '/')
+  tracks.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+  return { tracks, handles }
+}
+
+// A dropped Finder folder can be readable even when a browser's folder picker is disabled.
+// Only request file references. Reading the audio is deferred until playback.
+export async function scanDropped(root: FileSystemDirectoryEntry, recursive = true) {
+  const tracks: Track[] = []
+  const handles = new Map<string, File>()
+  async function walk(dir: FileSystemDirectoryEntry, relative: string) {
+    const reader = dir.createReader()
+    // Some browsers return only 100 entries per call.
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
+      if (!batch.length) break
+      for (const item of batch) {
+        if (item.name.startsWith('.')) continue
+        const path = relative + item.name
+        if (item.isDirectory && recursive) {
+          await walk(item as FileSystemDirectoryEntry, path + '/')
+        } else if (item.isFile && supported.test(item.name)) {
+          const track = describe(path, root.name)
+          const file = await new Promise<File>((resolve, reject) => (item as FileSystemFileEntry).file(resolve, reject))
+          tracks.push(track)
+          handles.set(track.id, file)
+        }
       }
     }
   }

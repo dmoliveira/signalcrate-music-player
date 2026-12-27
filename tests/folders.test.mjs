@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { scan, scanDropped, collect } from '../src/files.ts'
+import { mergeTracks, newProfile, restoreProfile } from '../src/model.ts'
+
+const song = name => ({ name, kind: 'file', isFile: true, file: resolve => resolve(new File([], name)) })
+function directory(name, children) {
+  return {
+    name, kind: 'directory', isDirectory: true,
+    async *values() { yield* children },
+    createReader() {
+      const remaining = [...children]
+      return { readEntries: resolve => resolve(remaining.splice(0, 100)) }
+    }
+  }
+}
+const root = directory('Music', [
+  song('root.mp3'),
+  directory('Collection', [
+    song('a.mp3'), directory('Album', [song('b.flac'), song('README.txt')])
+  ])
+])
+
+test('new profiles and existing profiles default to recursive imports', () => {
+  const p = newProfile('Listener')
+  assert.equal(p.includeSubfolders, true)
+  delete p.includeSubfolders
+  assert.equal(restoreProfile(p).includeSubfolders, true)
+  assert.equal(restoreProfile({ ...p, includeSubfolders: false }).includeSubfolders, false)
+})
+
+test('directory selection and Finder drop include all levels by default and respect opt-out', async () => {
+  const expected = ['Music/Collection/a.mp3', 'Music/Collection/Album/b.flac', 'Music/root.mp3']
+  for (const read of [scan, scanDropped]) {
+    const result = await read(root)
+    assert.deepEqual(result.tracks.map(t => t.path), expected)
+    assert.equal(result.handles.size, 3)
+    assert.deepEqual((await read(root, false)).tracks.map(t => t.path), ['Music/root.mp3'])
+  }
+  assert.deepEqual((await scan(root)).tracks, (await scanDropped(root)).tracks)
+})
+
+test('dropped folders read every batch without opening audio data', async () => {
+  const folder = directory('NAS', Array.from({ length: 231 }, (_, i) => song(i + '.mp3')))
+  const result = await scanDropped(folder)
+  assert.equal(result.tracks.length, 231)
+  assert.equal(result.tracks[230].title, '230')
+})
+
+test('folder input uses the same depth and track identifiers as handle-based access', async () => {
+  const files = (await scan(root)).tracks.map(t => ({
+    name: t.path.split('/').pop(), webkitRelativePath: t.path, type: 'audio/mpeg'
+  }))
+  const full = collect(files, 'Music')
+  const shallow = collect(files, 'Music', false)
+  assert.equal(full.length, 3)
+  assert.equal(shallow.length, 1)
+  assert.equal(shallow[0].track.id, (await scan(root, false)).tracks[0].id)
+})
+
+test('a shallow refresh cannot erase nested entries or tracks from another playlist', async () => {
+  const p = mergeTracks(newProfile('Test'), (await scan(root)).tracks, 'Music')
+  const updated = mergeTracks(p, (await scan(root, false)).tracks, 'Music', false)
+  assert.deepEqual(updated.lists, p.lists)
+  assert.equal(updated.tracks.length, 3)
+})

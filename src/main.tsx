@@ -8,7 +8,7 @@ import {
 import { Player } from './audio'
 import { registerStreams } from './stream'
 import { Equalizer, Meter, Timeline } from './Display'
-import { collect, folderPicker, getFolder, saveFolder, scan, type Folder } from './files'
+import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { cacheSizes, restoreProfile, formatTime, mergeTracks, moveTrack, newProfile, skins, type Profile, type Track } from './model'
 import './style.css'
 
@@ -102,7 +102,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         folders.current.set(name, handle)
         setSaved(prev => new Set(prev).add(name))
         if (await handle.queryPermission({ mode: 'read' }) !== 'granted') return
-        const result = await scan(handle)
+        const result = await scan(handle, p.includeSubfolders)
         if (!mounted || folders.current.get(name) !== handle) return
         for (const [id, file] of result.handles) files.current.set(id, file)
         setAvailable(new Set(files.current.keys()))
@@ -267,22 +267,58 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
   }
   function addFiles(input: File[]) {
     if (!input.length) return
-    const folder = input[0]?.webkitRelativePath.split('/')[0] || undefined
-    const entries = collect(input, folder)
+    const folder = input[0].webkitRelativePath?.split('/')[0] || undefined
+    const entries = collect(input, folder, p.includeSubfolders)
     if (!entries.length) {
-      setNotice('No supported audio files found.')
+      setNotice(folder && !p.includeSubfolders ? 'No audio in this folder. Enable Include subfolders and try again.' : 'No supported audio files found.')
       return
     }
     for (const { file, track } of entries) files.current.set(track.id, file)
     setAvailable(new Set(files.current.keys()))
-    update(prev => mergeTracks(prev, entries.map(item => item.track), folder))
+    update(prev => mergeTracks(prev, entries.map(item => item.track), folder, p.includeSubfolders))
     setNotice('')
     setModal(undefined)
     if (!p.current && !list.tracks.length) void play(entries[0].track)
   }
+  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, File | FileSystemFileHandle> }) {
+    if (!result.tracks.length) {
+      setNotice(p.includeSubfolders
+        ? 'No supported audio files found. Your playlist is unchanged.'
+        : 'No audio in this folder. Enable Include subfolders and try again.')
+      return false
+    }
+    for (const [id, file] of result.handles) files.current.set(id, file)
+    setAvailable(new Set(files.current.keys()))
+    update(prev => mergeTracks(prev, result.tracks, name, p.includeSubfolders))
+    setModal(undefined)
+    setNotice('')
+    return true
+  }
+  async function dropMusic(data: DataTransfer) {
+    if (busy) return
+    const input = Array.from(data.files)
+    // Capture entries during the drop event, before the browser revokes access.
+    const entries = Array.from(data.items, item => item.webkitGetAsEntry?.())
+    const dirs = entries.filter((item): item is FileSystemDirectoryEntry => !!item?.isDirectory)
+    if (!dirs.length) {
+      if (input.length) addFiles(input)
+      return
+    }
+    setBusy(true)
+    try {
+      for (const dir of dirs) {
+        const result = await scanDropped(dir, p.includeSubfolders)
+        addFolder(dir.name, result)
+      }
+      const songs = input.filter((_, index) => entries[index]?.isFile)
+      if (songs.length) addFiles(songs)
+    } catch {
+      setNotice('This folder could not be read. Check the share or try the browser folder picker.')
+    } finally { setBusy(false) }
+  }
   async function importFolder(name?: string) {
-    if (!folderPicker) {
-      setModal('sources')
+    if (!folderPicker || (name && !folders.current.has(name))) {
+      directoryInput.current?.click()
       return
     }
     setBusy(true)
@@ -302,17 +338,9 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         setNotice('A different folder already uses this name. Choose a uniquely named folder.')
         return
       }
-      const result = await scan(handle)
-      if (!result.tracks.length) {
-        setNotice('No supported audio files found. The previous playlist is still available.')
-        return
-      }
+      const result = await scan(handle, p.includeSubfolders)
+      if (!addFolder(handle.name, result)) return
       folders.current.set(handle.name, handle)
-      for (const [id, item] of result.handles) files.current.set(id, item)
-      setAvailable(new Set(files.current.keys()))
-      update(prev => mergeTracks(prev, result.tracks, handle.name))
-      setModal(undefined)
-      setNotice('')
       try {
         await saveFolder(p.id, handle)
         setSaved(prev => new Set(prev).add(handle.name))
@@ -321,7 +349,7 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
       }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setNotice('Folder unavailable. Check the network connection and try again.')
+        setNotice('Folder unavailable. Check the connection, drag it from Finder, or try the browser folder picker.')
       }
     } finally { setBusy(false) }
   }
@@ -356,11 +384,16 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
     addFiles(Array.from(event.target.files || []))
     event.target.value = ''
   }
+  const subfolders = <label className="folder-setting">
+    <input type="checkbox" checked={p.includeSubfolders} disabled={busy}
+      onChange={event => update({ includeSubfolders: event.target.checked })} />
+    Include subfolders
+  </label>
   const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void) =>
     <button aria-label={title} title={title} aria-pressed={pressed} onClick={action}>{icon}</button>
   return <div className="deck" onDragOver={event => event.preventDefault()} onDrop={event => {
     event.preventDefault()
-    if (event.dataTransfer.files.length) addFiles(Array.from(event.dataTransfer.files))
+    if (event.dataTransfer.files.length || event.dataTransfer.items.length) void dropMusic(event.dataTransfer)
   }}>
     <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
     <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
@@ -415,13 +448,16 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
           {p.lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <button aria-label="New playlist" title="New playlist" onClick={() => setModal('playlist')}><Plus /></button>
-        <button aria-label="Sources" title="Sources" onClick={() => setModal('sources')}><FolderOpen /></button>
+        <button aria-label="Sources" title="Add a folder or manage sources" onClick={() => setModal('sources')}><FolderOpen /></button>
         <button className="accent" onClick={() => fileInput.current?.click()}><Plus />Add files</button>
       </div>
       {tracks.length === 0 ? <div className="empty">
-        <Music size={25} /><strong>Drop music here</strong>
-        <span>or choose a folder on your computer or network</span>
-        <button className="outline" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Add folder</button>
+        <Music size={25} /><strong>Drop a folder or audio files here</strong>
+        <span>Drag a mounted network folder from Finder or File Explorer.</span>
+        <div className="folder-actions">
+          <button className="outline" disabled={busy} onClick={() => setModal('sources')}><FolderOpen />Add folder</button>
+          {subfolders}
+        </div>
       </div> : <>
         <label className="search"><Search size={16} /><input placeholder="Find a track" aria-label="Find a track" value={search} onChange={event => setSearch(event.target.value)} />
           <span>{visible.length} {visible.length === 1 ? 'track' : 'tracks'}</span>
@@ -484,15 +520,16 @@ function Deck({ profile: p, update, profiles, select, create, error }: Props) {
         <p>Clearing the cache keeps your playlists and files. Closing the tab releases the cache.</p>
       </>}
       {modal === 'sources' && <>
-        <p>Mount the SMB share in Finder or File Explorer. Choose its music folder to play from the original files.</p>
+        <p>Select the parent folder on your mounted SMB share. If Open is disabled, cancel the picker and drag the folder from Finder onto the player.</p>
+        {subfolders}
+        <p>Applies to new imports and refreshes. Existing playlist entries stay in place.</p>
         {p.folders.map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
           <RefreshCw />{name}<span>{saved.has(name) ? 'Refresh' : 'Reconnect'}</span>
         </button>)}
-        {folderPicker ? <button className="choice" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Open read-only folder</button> : <>
-          <p>This browser may label folder selection “Upload.” SignalCrate plays the selected files locally. For a read-only folder picker, open SignalCrate in desktop Chrome or Edge.</p>
-          <button className="choice" onClick={() => directoryInput.current?.click()}><FolderOpen />Select folder with browser picker</button>
-        </>}
-        <button className="choice" onClick={() => fileInput.current?.click()}><Music />Choose files again</button>
+        {folderPicker && <button className="choice" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Open read-only folder</button>}
+        <button className="choice" disabled={busy} onClick={() => directoryInput.current?.click()}><FolderOpen />Use browser folder picker</button>
+        <p>The browser may call this “Upload.” SignalCrate only reads the files locally.</p>
+        <button className="choice" onClick={() => fileInput.current?.click()}><Music />Choose individual files</button>
         <p>File access may need to be renewed after a reload. Your music stays on your device or network.</p>
         {(notice || busy) && <p role="status">{busy ? 'Reading folder…' : notice}</p>}
       </>}

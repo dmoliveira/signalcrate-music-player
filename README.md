@@ -17,7 +17,7 @@
 
 ## 🎧 Start listening
 
-1. Choose **Add files**, drop audio files onto the player, or choose **Add folder**.
+1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
 2. Click a track. Drag the waveform to seek and click the spectrum to switch visualizations.
 3. Use the palette button to switch between Graphite, Silver and Ultraviolet. The sliders adjust the sound across ten frequency bands.
 4. Click the profile name to create another local profile. Each profile has separate playlists, EQ, volume, skin and playback position.
@@ -25,10 +25,12 @@
 ## 📁 Play from a PC or NAS
 
 1. On macOS, open Finder and choose **Go → Connect to Server**. Enter an address like `smb://home-nas/Music`. On Windows, open the share in File Explorer or map a network drive.
-2. In SignalCrate, choose **Music sources → Open read-only folder** and select the mounted folder. Repeat for other folders to build a mixed playlist.
+2. Drag the parent music folder from Finder or File Explorer onto the player. Alternatively, choose **Add folder → Open read-only folder** when available. If the system disables Open, cancel and choose **Use browser folder picker** or drag the folder directly onto the player.
 3. Click a track to play it. Leave the source computer connected. Use **Music sources** to refresh or reconnect the folder.
 
-Desktop Chrome and Edge support a read-only folder picker. Other browsers may use a folder picker labeled “Upload.” That label describes how the browser grants access to the files. SignalCrate does not send those files to a server. To avoid the prompt, choose individual files or use the read-only picker. For individually selected files, use **Choose files again** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
+The **Include subfolders** setting is on by default. Uncheck it before adding a folder to include only files immediately inside it. It applies to imports and refreshes without deleting existing playlist entries.
+
+Desktop Chrome and Edge support a read-only folder picker. Other browsers may use a folder picker labeled “Upload.” That label describes how the browser grants access to the files. SignalCrate does not send those files to a server. To avoid the prompt, choose individual files or use the read-only picker. For individually selected files, use **Choose individual files** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
 
 ## 🗃️ Playback cache
 

@@ -130,7 +130,12 @@ select { max-width: 40% }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 24px 16px }
 .empty svg { color: var(--accent) }
 .empty span, p { font-size: 14px; color: var(--muted); line-height: 1.55 }
-.empty .outline { margin-top: 5px }
+.folder-actions, .folder-setting { display: flex; align-items: center; justify-content: center; gap: 9px }
+.folder-actions { gap: 18px; flex-wrap: wrap; margin-top: 5px }
+.folder-setting { cursor: pointer; font-size: 14px; font-weight: 550 }
+.folder-setting input { margin: 0; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer }
+dialog .folder-setting { justify-content: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px }
+dialog .folder-setting + p { margin-top: 8px; font-size: 13px }
 .search { margin: 10px 16px 0; padding: 6px 8px; border: 1px solid var(--line); background: var(--inset); border-radius: 8px; font-size: 13px }
 .search input { flex: 1; background: transparent; border: 0; min-width: 0; color: var(--text) }
 ol { list-style: none; padding: 0 10px; max-height: 340px; overflow-y: auto; margin: 10px 0 }
