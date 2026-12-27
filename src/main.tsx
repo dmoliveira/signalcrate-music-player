@@ -1,0 +1,473 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ChevronDown, CircleHelp, FolderOpen, ListMusic, Music, Palette, Pause, Play,
+  Plus, RefreshCw, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward,
+  SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, Waves, X
+} from 'lucide-react'
+import { Player } from './audio'
+import { Equalizer, Meter, Timeline } from './Display'
+import { collect, folderPicker, getFolder, saveFolder, scan, type Folder } from './files'
+import { formatTime, mergeTracks, moveTrack, newProfile, skins, type Profile, type Track } from './model'
+import './style.css'
+
+const storageKey = 'signalcrate-music-player:profiles:v1'
+type Library = { active: string; profiles: Profile[] }
+function readLibrary(): Library {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey) || 'null')
+    if (data?.profiles?.some((profile: Profile) => profile.id === data.active)) return data
+  } catch {
+    // Storage may be unavailable in private browsing.
+  }
+  const profile = newProfile('Personal')
+  return { active: profile.id, profiles: [profile] }
+}
+function App() {
+  const [library, setLibrary] = useState(readLibrary)
+  const [error, setError] = useState('')
+  const active = library.profiles.find(profile => profile.id === library.active)!
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(library))
+      setError('')
+    } catch {
+      setError('Browser storage is unavailable. Changes will last only for this session.')
+    }
+  }, [library])
+  function update(changes: Partial<Profile> | ((profile: Profile) => Profile)) {
+    setLibrary(prev => ({
+      ...prev, profiles: prev.profiles.map(profile => {
+        if (profile.id !== active.id) return profile
+        return typeof changes === 'function' ? changes(profile) : { ...profile, ...changes }
+      })
+    }))
+  }
+  function create(name: string) {
+    const profile = newProfile(name)
+    setLibrary(prev => ({ active: profile.id, profiles: [...prev.profiles, profile] }))
+  }
+  return <main data-skin={active.skin}>
+    <Deck key={active.id} profile={active} update={update} profiles={library.profiles}
+      select={id => setLibrary(prev => ({ ...prev, active: id }))} create={create} error={error} />
+  </main>
+}
+
+type Props = {
+  profile: Profile
+  update: (changes: Partial<Profile> | ((profile: Profile) => Profile)) => void
+  profiles: Profile[]
+  select: (id: string) => void
+  create: (name: string) => void
+  error: string
+}
+function Deck({ profile: p, update, profiles, select, create, error }: Props) {
+  const [modal, setModal] = useState<'profiles' | 'skins' | 'sources' | 'help' | 'playlist'>()
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [position, setPosition] = useState(p.position)
+  const [peaks, setPeaks] = useState<number[]>([])
+  const [search, setSearch] = useState('')
+  const [available, setAvailable] = useState(new Set<string>())
+  const [saved, setSaved] = useState(new Set<string>())
+  const player = useRef<Player>(null)
+  const files = useRef(new Map<string, File | FileSystemFileHandle>())
+  const folders = useRef(new Map<string, Folder>())
+  const fileInput = useRef<HTMLInputElement>(null)
+  const directoryInput = useRef<HTMLInputElement>(null)
+  const dragIndex = useRef(-1)
+  const intent = useRef(0)
+  const current = useRef<string>(undefined)
+  const [history, setHistory] = useState<string[]>([])
+  const list = p.lists.find(item => item.id === p.list)!
+  const indexed = new Map(p.tracks.map(track => [track.id, track]))
+  const tracks = list.tracks.map(id => indexed.get(id)!).filter(Boolean)
+  const track = p.current ? indexed.get(p.current) : undefined
+  const visible = tracks.filter(item => (item.title + ' ' + item.source).toLowerCase().includes(search.trim().toLowerCase()))
+  const duration = track?.duration || 0
+
+  useEffect(() => {
+    let mounted = true
+    for (const name of p.folders) {
+      void getFolder(p.id, name).then(async handle => {
+        if (!mounted || !handle) return
+        folders.current.set(name, handle)
+        setSaved(prev => new Set(prev).add(name))
+        if (await handle.queryPermission({ mode: 'read' }) !== 'granted') return
+        const result = await scan(handle)
+        if (!mounted || folders.current.get(name) !== handle) return
+        for (const [id, file] of result.handles) files.current.set(id, file)
+        setAvailable(new Set(files.current.keys()))
+      }).catch(() => {
+        if (mounted) setNotice('Reconnect ' + name + ' to access its files.')
+      })
+    }
+    return () => {
+      mounted = false
+      intent.current++
+      player.current?.dispose()
+    }
+  }, [p.id])
+  useEffect(() => { player.current?.apply(p) }, [p])
+  useEffect(() => {
+    const audio = player.current?.audio
+    if (!audio) return
+    audio.onended = () => step(1, true)
+    audio.onplay = () => setPlaying(true)
+    audio.onpause = () => {
+      setPlaying(false)
+      if (current.current) update({ position: audio.currentTime })
+    }
+    audio.ontimeupdate = () => {
+      setPosition(audio.currentTime)
+      if (Math.abs(audio.currentTime - p.position) >= 4) update({ position: audio.currentTime })
+    }
+    audio.onloadedmetadata = () => {
+      const id = current.current
+      if (id && Number.isFinite(audio.duration)) update(prev => ({
+        ...prev, tracks: prev.tracks.map(item => item.id === id ? { ...item, duration: audio.duration } : item)
+      }))
+    }
+    audio.onerror = () => {
+      if (audio.src) setNotice('Unable to play this track. Check the file format or reconnect its source.')
+    }
+  })
+  useEffect(() => {
+    function keyboard(event: KeyboardEvent) {
+      if (modal || event.altKey || event.ctrlKey || event.metaKey ||
+        (event.target instanceof HTMLElement && event.target.closest('input,select,button'))) return
+      if (event.code === 'Space') {
+        event.preventDefault()
+        void playPause()
+      }
+      if (event.key === 'ArrowRight') seek(position + 5)
+      if (event.key === 'ArrowLeft') seek(position - 5)
+    }
+    window.addEventListener('keydown', keyboard)
+    return () => window.removeEventListener('keydown', keyboard)
+  })
+  function startEngine() {
+    if (!player.current) player.current = new Player()
+    player.current.apply(p)
+    return player.current
+  }
+  async function play(item: Track, at = 0, remember = true) {
+    const file = files.current.get(item.id)
+    if (!file) {
+      setNotice('Reconnect ' + item.source + ' to play this track.')
+      setModal('sources')
+      return
+    }
+    const ticket = ++intent.current
+    try {
+      const engine = startEngine()
+      await engine.context.resume()
+      const data = file instanceof File ? file : await file.getFile()
+      if (ticket !== intent.current) return
+      if (remember && track && track.id !== item.id) setHistory(prev => [...prev.slice(-99), track.id])
+      current.current = item.id
+      setPosition(at)
+      setPeaks([])
+      setNotice('')
+      update({ current: item.id, position: at })
+      await engine.load(data, at, setPeaks)
+    } catch (err) {
+      if (ticket !== intent.current) return
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setNotice('Press Play to start audio in this browser.')
+      } else {
+        setNotice('Could not play ' + item.title + '. Check the file or reconnect its folder.')
+      }
+    }
+  }
+  async function playPause() {
+    const audio = player.current?.audio
+    if (audio?.src && current.current === p.current) {
+      if (!audio.paused) audio.pause()
+      else {
+        try {
+          await player.current!.context.resume()
+          await audio.play()
+        } catch { setNotice('Check the file or reconnect its source.') }
+      }
+    } else if (track) await play(track, position)
+    else if (tracks.length) await play(tracks[0])
+    else fileInput.current?.click()
+  }
+  function seek(value: number) {
+    const time = Math.min(duration, Math.max(0, value))
+    if (player.current?.audio.src) player.current.audio.currentTime = time
+    setPosition(time)
+    update({ position: time })
+  }
+  function stop() {
+    intent.current++
+    current.current = undefined
+    player.current?.stop()
+    setPosition(0)
+    setPeaks([])
+    setPlaying(false)
+    update({ current: undefined, position: 0 })
+  }
+  function step(direction: number, ended = false) {
+    if (!tracks.length) return
+    if (ended && p.repeat === 'One' && track) {
+      seek(0)
+      void playPause()
+      return
+    }
+    const index = list.tracks.indexOf(p.current || '')
+    if (direction < 0 && history.length) {
+      const previous = indexed.get(history[history.length - 1])
+      setHistory(history.slice(0, -1))
+      if (previous) {
+        void play(previous, 0, false)
+        return
+      }
+    }
+    let next = index + direction
+    if (p.shuffle && direction > 0) {
+      const choices = tracks.filter(item => item.id !== p.current && !history.includes(item.id))
+      if (choices.length) next = tracks.indexOf(choices[Math.floor(Math.random() * choices.length)])
+      else if (p.repeat === 'All') {
+        setHistory([])
+        next = 0
+      } else next = tracks.length
+    }
+    if (next >= tracks.length || next < 0) {
+      if (p.repeat === 'All') next = next < 0 ? tracks.length - 1 : 0
+      else {
+        if (ended) seek(0)
+        return
+      }
+    }
+    void play(tracks[next])
+  }
+  function addFiles(input: File[]) {
+    const folder = input[0]?.webkitRelativePath.split('/')[0] || undefined
+    const entries = collect(input, folder)
+    if (!entries.length) {
+      setNotice('No supported audio files found.')
+      return
+    }
+    for (const { file, track } of entries) files.current.set(track.id, file)
+    setAvailable(new Set(files.current.keys()))
+    update(prev => mergeTracks(prev, entries.map(item => item.track), folder))
+    setNotice('')
+    setModal(undefined)
+    if (!p.current && !list.tracks.length) void play(entries[0].track)
+  }
+  async function importFolder(name?: string) {
+    if (!folderPicker) {
+      directoryInput.current?.click()
+      return
+    }
+    setBusy(true)
+    try {
+      let handle = name ? folders.current.get(name) : undefined
+      if (!handle) handle = await folderPicker()
+      if (name && handle.name !== name) {
+        setNotice('Choose the folder named ' + name + ' to reconnect it.')
+        return
+      }
+      if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
+        setNotice('Allow read access to the folder to play its music.')
+        return
+      }
+      const previous = folders.current.get(handle.name)
+      if (previous && previous !== handle && !await previous.isSameEntry(handle)) {
+        setNotice('A different folder already uses this name. Choose a uniquely named folder.')
+        return
+      }
+      const result = await scan(handle)
+      if (!result.tracks.length) {
+        setNotice('No supported audio files found. The previous playlist is still available.')
+        return
+      }
+      folders.current.set(handle.name, handle)
+      for (const [id, item] of result.handles) files.current.set(id, item)
+      setAvailable(new Set(files.current.keys()))
+      update(prev => mergeTracks(prev, result.tracks, handle.name))
+      setModal(undefined)
+      setNotice('')
+      try {
+        await saveFolder(p.id, handle)
+        setSaved(prev => new Set(prev).add(handle.name))
+      } catch {
+        setNotice('Folder access lasts for this session. Choose the folder again after reloading.')
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setNotice('Folder unavailable. Check the network connection and try again.')
+      }
+    } finally { setBusy(false) }
+  }
+  function changeList(id: string) {
+    stop()
+    setSearch('')
+    setHistory([])
+    update({ list: id })
+  }
+  function editList(ids: string[]) {
+    update({ lists: p.lists.map(item => item.id === p.list ? { ...item, tracks: ids } : item) })
+  }
+  function remove(id: string) {
+    if (p.current === id) stop()
+    editList(list.tracks.filter(key => key !== id))
+    setHistory(prev => prev.filter(key => key !== id))
+  }
+  function newList(name: string) {
+    const id = crypto.randomUUID()
+    changeList(id)
+    update({ lists: [...p.lists, { id, name, tracks: [] }], showQueue: true })
+  }
+  function addName(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = String(new FormData(event.currentTarget).get('name')).trim()
+    if (!name) return
+    if (modal === 'profiles') create(name)
+    else newList(name)
+    setModal(undefined)
+  }
+  const inputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    addFiles(Array.from(event.target.files || []))
+    event.target.value = ''
+  }
+  const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void) =>
+    <button aria-label={title} title={title} aria-pressed={pressed} onClick={action}>{icon}</button>
+  return <div className="deck" onDragOver={event => event.preventDefault()} onDrop={event => {
+    event.preventDefault()
+    if (event.dataTransfer.files.length) addFiles(Array.from(event.dataTransfer.files))
+  }}>
+    <input hidden ref={fileInput} type="file" multiple accept="audio/*,.mp3,.flac,.m4a,.wav,.ogg,.opus" onChange={inputChange} />
+    <input hidden ref={directoryInput} type="file" multiple {...{ webkitdirectory: '' }} onChange={inputChange} />
+    <header>
+      <h1><img src="./icon.png" alt="" />SignalCrate</h1>
+      <button className="profile" onClick={() => setModal('profiles')}><UserRound />{p.name}<ChevronDown /></button>
+      <button title="Help" aria-label="Help" onClick={() => setModal('help')}><CircleHelp /></button>
+    </header>
+    <section className="panel player" aria-label="Player">
+      <div className={'screen' + (p.ribbon ? ' ribbon' : '')}>
+        <button className="visual" aria-label="Switch visualizer" title="Switch visualizer" onClick={() => update({ ribbon: !p.ribbon })}>
+          <Meter analyzer={player.current?.analyzer} ribbon={p.ribbon} />
+        </button>
+        <div className="track-info">
+          <div className="track-top"><strong>{track?.title || 'Choose your music'}</strong>
+            <time>{formatTime(position)} <span>/ {formatTime(track?.duration)}</span></time>
+          </div>
+          <span className="source">{track?.source || 'Local files and network folders'}</span>
+          <Timeline peaks={peaks} position={position} duration={duration} seek={seek} />
+        </div>
+      </div>
+      <div className="controls">
+        <button aria-label="Previous" title="Previous" disabled={!tracks.length} onClick={() => step(-1)}><SkipBack fill="currentColor" /></button>
+        <button className="play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'} onClick={() => void playPause()}>
+          {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+        </button>
+        <button aria-label="Next" title="Next" disabled={!tracks.length} onClick={() => step(1)}><SkipForward fill="currentColor" /></button>
+        <div className="volume">
+          <button title={p.muted ? 'Unmute' : 'Mute'} aria-label={p.muted ? 'Unmute' : 'Mute'} onClick={() => update({ muted: !p.muted })}>
+            {p.muted ? <VolumeX /> : <Volume2 />}
+          </button>
+          <input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={p.muted ? 0 : p.volume} onChange={event => update({ volume: event.target.valueAsNumber, muted: false })} />
+        </div>
+        {settings('Shuffle', <Shuffle />, p.shuffle, () => { setHistory([]); update({ shuffle: !p.shuffle }) })}
+        {settings('Repeat: ' + p.repeat, p.repeat === 'One' ? <Repeat1 /> : <Repeat />, p.repeat !== 'Off',
+          () => update({ repeat: p.repeat === 'Off' ? 'All' : p.repeat === 'All' ? 'One' : 'Off' }))}
+        {settings('Equalizer', <SlidersHorizontal />, p.showEq, () => update({ showEq: !p.showEq }))}
+        {settings('Playlist', <ListMusic />, p.showQueue, () => update({ showQueue: !p.showQueue }))}
+        <button title="Skins" aria-label="Skins" onClick={() => setModal('skins')}><Palette /></button>
+      </div>
+    </section>
+    {(notice || error || busy) && <div className="notice" role="status">{busy ? 'Reading folder…' : error || notice}
+      {!busy && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
+    </div>}
+    {p.showEq && <Equalizer profile={p} update={update} />}
+    {p.showQueue && <section className="panel playlist" aria-label="Playlist">
+      <div className="panel-title">
+        <ListMusic size={18} />
+        <select aria-label="Choose playlist" className="listname" value={p.list} onChange={event => changeList(event.target.value)}>
+          {p.lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+        <button aria-label="New playlist" title="New playlist" onClick={() => setModal('playlist')}><Plus /></button>
+        <button aria-label="Sources" title="Sources" onClick={() => setModal('sources')}><FolderOpen /></button>
+        <button className="accent" onClick={() => fileInput.current?.click()}><Plus />Add files</button>
+      </div>
+      {tracks.length === 0 ? <div className="empty">
+        <Music size={25} /><strong>Drop music here</strong>
+        <span>or choose a folder on your computer or network</span>
+        <button className="outline" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Add folder</button>
+      </div> : <>
+        <label className="search"><Search size={16} /><input placeholder="Find a track" aria-label="Find a track" value={search} onChange={event => setSearch(event.target.value)} />
+          <span>{visible.length} {visible.length === 1 ? 'track' : 'tracks'}</span>
+        </label>
+        <ol>{visible.map(item => {
+          const index = list.tracks.indexOf(item.id)
+          return <li key={item.id} className={track?.id === item.id ? 'active' : ''} draggable={!search}
+            onDragStart={() => { dragIndex.current = index }}
+            onDragEnd={() => { dragIndex.current = -1 }}
+            onDrop={event => {
+              if (event.dataTransfer.files.length || search) return
+              editList(moveTrack(list.tracks, dragIndex.current, index))
+            }}>
+            <button className="row" title={item.path} onClick={() => track?.id === item.id ? void playPause() : void play(item)}>
+              <span className="index">{track?.id === item.id && playing ? <Waves /> : String(index + 1).padStart(2, '0')}</span>
+              <strong>{item.title}</strong><span className="row-source">{available.has(item.id) ? item.source : 'Reconnect'}</span>
+              <time>{formatTime(item.duration)}</time>
+            </button>
+            <button title="Remove from playlist" aria-label={'Remove ' + item.title} onClick={() => remove(item.id)}><Trash2 /></button>
+          </li>
+        })}</ol>
+      </>}
+    </section>}
+    <footer><button onClick={() => setModal('sources')}><FolderOpen />Music sources</button>
+      <span>Local profiles · v0.1.0</span>
+    </footer>
+    {modal && <Dialog title={{ profiles: 'Profiles', skins: 'Skins', sources: 'Music sources', help: 'Using SignalCrate', playlist: 'New playlist' }[modal]} close={() => setModal(undefined)}>
+      {modal === 'profiles' && <>
+        <p>Each profile has its own playlists and settings in this browser.</p>
+        {profiles.map(item => <button key={item.id} className="choice" aria-pressed={p.id === item.id}
+          onClick={() => { select(item.id); setModal(undefined) }}><UserRound />{item.name}</button>)}
+      </>}
+      {(modal === 'profiles' || modal === 'playlist') && <form onSubmit={addName}>
+        <input name="name" required maxLength={40} placeholder={modal === 'profiles' ? 'New profile name' : 'Playlist name'} aria-label="Name" />
+        <button className="accent">Create</button>
+      </form>}
+      {modal === 'skins' && <>
+        {skins.map(skin => <button className="choice" key={skin} aria-pressed={skin === p.skin} onClick={() => update({ skin, ribbon: skin === 'Ultraviolet' })}>
+          <i className={'swatch ' + skin} />{skin}
+        </button>)}
+        <button className="outline" onClick={() => setModal(undefined)}>Done</button>
+      </>}
+      {modal === 'sources' && <>
+        <p>Connect to your SMB share in Finder or File Explorer, then select its music folder here.</p>
+        {p.folders.map(name => <button className="choice" disabled={busy} key={name} onClick={() => void importFolder(name)}>
+          <RefreshCw />{name}<span>{saved.has(name) ? 'Refresh' : 'Reconnect'}</span>
+        </button>)}
+        <button className="choice" disabled={busy} onClick={() => void importFolder()}><FolderOpen />Add folder</button>
+        <button className="choice" onClick={() => fileInput.current?.click()}><Music />Choose files again</button>
+        <p>File access may need to be renewed after a reload. Your music stays on your device or network.</p>
+        {(notice || busy) && <p role="status">{busy ? 'Reading folder…' : notice}</p>}
+      </>}
+      {modal === 'help' && <>
+        <p>Choose audio files or a mounted network folder. Click a track to play it. Drag rows to change the order.</p>
+        <p>Click the spectrum to switch visuals. Use the palette to change skins and the sliders to shape the sound.</p>
+        <p>Press Space to play or pause. Use ← and → to seek five seconds. Browser codec support varies.</p>
+        <p>Profiles stay in this browser. Use Music sources to reconnect a folder or select files again.</p>
+      </>}
+    </Dialog>}
+  </div>
+}
+
+function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+  return <dialog ref={ref} aria-label={title} onCancel={close}>
+    <div className="panel-title"><h2>{title}</h2><button aria-label="Close" onClick={close}><X /></button></div>
+    {children}
+  </dialog>
+}
+createRoot(document.getElementById('root')!).render(<App />)

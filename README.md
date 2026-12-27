@@ -1,0 +1,55 @@
+<p align="center">
+  <a href="https://dmoliveira.github.io/signalcrate-music-player/">
+    <img src="public/banner.webp" alt="SignalCrate — music player" width="1080">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://dmoliveira.github.io/signalcrate-music-player/"><img alt="Open player" src="https://img.shields.io/badge/Play-GitHub%20Pages-a8ed20?logo=github&logoColor=white"></a>
+  <a href="https://github.com/dmoliveira/signalcrate-music-player/actions/workflows/pages.yml"><img alt="Pages build" src="https://github.com/dmoliveira/signalcrate-music-player/actions/workflows/pages.yml/badge.svg"></a>
+  <a href="https://github.com/dmoliveira/signalcrate-music-player/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/dmoliveira/signalcrate-music-player"></a>
+  <img alt="React and TypeScript" src="https://img.shields.io/badge/React-TypeScript-3178c6?logo=react&logoColor=white">
+</p>
+
+# SignalCrate
+
+[**Open the player**](https://dmoliveira.github.io/signalcrate-music-player/) and select music from your computer or a mounted network folder. SignalCrate plays the audio in your browser. No account, upload or music server is required.
+
+## 🎧 Start listening
+
+1. Choose **Add files**, drop audio files onto the player, or choose **Add folder**.
+2. Click a track. Drag the waveform to seek and click the spectrum to switch visualizations.
+3. Use the palette button to switch between Graphite, Silver and Ultraviolet. The sliders adjust the sound across ten frequency bands.
+4. Click the profile name to create another local profile. Each profile has separate playlists, EQ, volume, skin and playback position.
+
+## 📁 Play from a PC or NAS
+
+1. On macOS, open Finder and choose **Go → Connect to Server**. Enter an address like `smb://home-nas/Music`. On Windows, open the share in File Explorer or map a network drive.
+2. In SignalCrate, choose **Music sources → Add folder** and select the mounted folder. Repeat for other folders to build a mixed playlist.
+3. Click a track to play it. Leave the source computer connected. Use **Music sources** to refresh or reconnect the folder.
+
+The browser reads the mounted files directly. Some browsers can retain read-only folder access. Others ask you to select the folder again. For individually selected files, use **Choose files again** after reloading. If two shares have folders with the same name, choose distinct folder names to distinguish them.
+
+## 🔊 What gets saved
+
+Settings and playlist metadata are stored in browser storage. Supported browsers can also keep folder handles in IndexedDB. Your audio files stay at their original locations. Clearing site data removes local profiles and saved permissions. Profiles are for convenience on a shared device and do not provide account isolation.
+
+The browser decides which codecs it can play. For MP3, WAV, AAC, FLAC, Ogg and other formats, support varies by operating system. The player generates a waveform for decodable tracks up to 24 MiB and uses a simple seek bar for larger files.
+
+## 🛠️ Development
+
+Use Node.js 24 or newer and npm.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](.github/workflows/pages.yml) tests and builds each push to main, then deploys the static site from `dist/`.
+
+## 📦 Releases
+
+See the [release notes](RELEASE_NOTES.md) and [published releases](https://github.com/dmoliveira/signalcrate-music-player/releases).
