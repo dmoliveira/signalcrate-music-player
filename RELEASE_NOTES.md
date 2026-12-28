@@ -1,3 +1,14 @@
+# SignalCrate v0.13.0
+
+- 📁 Choose **Add folder or files → Explore** beside a mounted folder to browse subfolders, filter by format or repeated filename, and add just the matches to a playlist. Preview reads the index without requesting audio.
+- 🎵 Open **Manage → Build from library** to create a playlist from music you already indexed. Pick where future tracks go for each folder in **Music sources**.
+- 🔄 Check scan times, refresh one folder, or retry after remounting a share. The Mac launcher checks the top folder before reusing an index and limits reuse to two minutes.
+- 🎛️ Try **Cobalt**, **Dusk** or **Mono** in Skins. Choose **Cascade** for a rolling spectrum or watch individual frequency bands light up on the equalizer.
+
+[Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.13.0/SignalCrate-Mac.zip)
+
+To update an existing Mac installation, stop the previous launcher before opening the new one. Reopening a running launcher takes you to Add music.
+
 # SignalCrate v0.12.1
 
 - **Add folder or files** and Play on an empty list now show an in-player choice before opening a system picker.

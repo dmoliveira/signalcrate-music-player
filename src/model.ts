@@ -2,11 +2,11 @@ import { bookmarks, type Station } from './online.ts'
 import { spaces, type Space } from './acoustics.ts'
 import { colors, type Tone } from './sound.ts'
 
-export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'Arcade'] as const
+export const skins = ['Graphite', 'Silver', 'Ultraviolet', 'Amber', 'Lagoon', 'Arcade', 'Cobalt', 'Dusk', 'Mono'] as const
 export type Skin = typeof skins[number]
 export const finishes = ['Classic', 'Glass', 'Titanium', 'Walnut', 'Ceramic'] as const
 export type Finish = typeof finishes[number]
-export const visuals = ['Spectrum', 'Ribbon', 'Prism', 'Aurora', 'Tape'] as const
+export const visuals = ['Spectrum', 'Ribbon', 'Prism', 'Aurora', 'Tape', 'Cascade'] as const
 export type Visual = typeof visuals[number]
 export const nextVisual = (current: Visual) => visuals[(visuals.indexOf(current) + 1) % visuals.length]
 export type Motion = 'system' | 'always' | 'off'
@@ -164,7 +164,7 @@ export function trackFolder(track: Track) {
   return track.folder ? track.path.slice(0, track.path.lastIndexOf('/')) : ''
 }
 
-export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true, partial = false) {
+export function mergeTracks(profile: Profile, incoming: Track[], folder?: string, recursive = true, partial = false, initialList: string | null = profile.list) {
   const all = new Map(profile.tracks.map(track => [track.id, track]))
   const found = new Set(incoming.map(track => track.id))
   const removed = new Set<string>()
@@ -185,9 +185,9 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
     all.set(track.id, track)
   }
   const linked = folder && profile.folders.includes(folder)
-  const target = linked ? profile.folderLists.find(item => item.folder === folder)?.list : profile.list
-  const folderLists = folder && !linked
-    ? [...profile.folderLists, { folder, list: profile.list }] : profile.folderLists
+  const target = linked ? profile.folderLists.find(item => item.folder === folder)?.list : initialList
+  const folderLists = folder && !linked && initialList
+    ? [...profile.folderLists, { folder, list: initialList }] : profile.folderLists
   const lists = profile.lists.map(list => {
     const ids = list.tracks.filter(id => !removed.has(id))
     if (list.id === target) {

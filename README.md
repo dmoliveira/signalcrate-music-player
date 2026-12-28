@@ -25,7 +25,7 @@
 
 1. Choose **Add folder or files**. Select a connected folder directly, choose a new folder, or choose individual files. You can also drop a folder onto the player.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
-3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism**, **Aurora** and **Tape**. Click the duration to switch to time remaining.
+3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism**, **Aurora**, **Tape** and **Cascade**. Click the duration to switch to time remaining.
 4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
 5. Open **Skins** with the palette button. The main player, listening room and mini player share your material and color. Each profile saves its own choices.
 
@@ -52,7 +52,7 @@ Save public addresses only. Bookmarks belong to the current browser profile and 
 
 ## 🪩 Mix materials and colors
 
-Choose Graphite, Silver, Ultraviolet, Amber, Lagoon or Arcade. Try **Silver + Liquid glass** for frosted controls and moving highlights, **Graphite + Titanium** for brushed metal, **Amber + Walnut** for a vintage receiver or **Silver + Ceramic** for molded keys. **Classic** restores the original finish on any skin.
+Choose Graphite, Silver, Ultraviolet, Amber, Lagoon, Arcade, Cobalt, Dusk or Mono. Try **Silver + Liquid glass** for frosted controls and moving highlights, **Graphite + Titanium** for brushed metal, **Amber + Walnut** for a vintage receiver or **Silver + Ceramic** for molded keys. **Classic** restores the original finish on any skin.
 
 When a song has no embedded artwork, SignalCrate assigns a sleeve from [16 original illustrations](docs/artwork.md) using its path. Turn off **Illustrated covers** in Skins to use the original placeholder. The player never looks up covers online.
 
@@ -68,7 +68,7 @@ Set **Themed cursor** and **Animations** independently. **Follow system** respec
 
 ## 💿 Listening room
 
-Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum**, **Ribbon** and **Prism** show the album art above the live meter. Prism draws mirrored layers from the current track’s frequency levels. Each profile remembers its chosen view.
+Once a track is selected, click the record button beside playback speed or press **V**. **Vinyl** follows the song with a moving stylus, spinning artwork and a spectrum around the record. **Spectrum**, **Ribbon** and **Prism** show the album art above the live meter. Prism draws mirrored layers from the current track’s frequency levels. In **Cascade**, the latest frequencies appear at the front of a rolling landscape. Press **H** to hide the controls. Each profile remembers its chosen view.
 
 Choose **Tape** for a cassette labeled with the current track and two analog meters. The reels exchange tape as you listen or seek. Each needle responds independently to the left or right channel. On a live broadcast the reels turn without implying a known track length. Choose Tape under **Skins → Visualizer** for the small meters in the main and mini windows.
 
@@ -116,7 +116,7 @@ Once you have music, choose **Browse** at the bottom of the player or press **B*
 - **Library** contains every imported track, including ones removed from a playlist. Search by title, artist, album and file path in any word order. Search tolerates missing accents and small spelling errors. Details from tags appear as you listen. Press Enter for the best match or Escape to clear.
 - Start a match to play through the remaining results. **Play** starts at the top. **Play next** puts all matches ahead of the existing queue. **Save** adds them to a playlist. You can clear the search while the mix continues. To resume the original source, choose **Up next → Exit search mix**. Manually queued songs retain priority.
 - Click **Select tracks** beside search. Click tracks, Shift-click a range, or use **Select all** to select the filtered results. Use **Play selected next** to queue them together in selection order. Choose **Add** and pick a playlist or **Create and add**. Existing tracks are skipped.
-- Use the **…** next to the playlist name to rename, duplicate, sort or delete a list. Removing a playlist keeps the files and library entries. Refreshes send new tracks to the playlist where the folder was first added. If you delete that list, new files still appear in Library.
+- Use the **…** next to the playlist name to rename, duplicate, sort or delete a list. Removing a playlist keeps the files and library entries. Choose **Music sources → New tracks** to send newly discovered songs from each folder to a specific playlist or **Library only**. Changing the destination keeps existing playlists intact.
 
 ### Move playlists between devices
 
@@ -159,9 +159,15 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 1. Mount the SMB share in Finder. Expand the ZIP and open **SignalCrate.command**. Choose the parent music folder when macOS asks. The launcher opens a local player and makes top-level tracks available while it scans subfolders.
 2. If the picker is unavailable, open Terminal, drag **SignalCrate.command** into the window, type a space, drag the music folder into the same window and press Return. From a built checkout you can also run `./SignalCrate.command "/Volumes/Music/Albums"`.
 3. Keep the Terminal window open while listening. Use **Music sources → Stop local launcher** or press Control-C in Terminal to stop the local server.
-4. To reopen a running launcher from GitHub Pages, choose **Music sources → Open local player**, then **Connect mounted folder**. The local player keeps its profiles separately from the public site. Use **Refresh local folder** to pick up changes on the share.
+4. To reopen a running launcher from GitHub Pages, choose **Music sources → Open local player**, then **Connect mounted folder**. The local player keeps its profiles separately from the public site. Choose **Refresh** beside a folder in **Music sources** to pick up changes on the share.
 
-The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
+### Create a playlist from a mounted folder
+
+1. Open **Add folder or files → Explore** beside the folder. Leave **Include subfolders** on to search nested albums. **Use folder** adds the whole collection instead.
+2. Choose **Browse folders** to narrow the selection. Filter by format, search, or select a repeated filename such as `master` to find matching versions across albums. Previewing the list reads filenames and leaves your library untouched.
+3. Choose the active playlist or **New playlist**, then confirm. SignalCrate indexes the folder in Library and adds only matching tracks to the playlist. Existing tracks are skipped. Use **Manage → Build from library** to make more playlists from indexed music on the web or Mac.
+
+The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player can reuse a complete index of filenames and stream addresses for up to two minutes if the top folder’s modification time is unchanged. For changes deep inside the share, use **Refresh** in **Music sources** to scan immediately. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
 
 The launcher listens on `127.0.0.1:4187` and serves audio only from folders you select. Use **New playlist** before **Add folder or files** to collect a new share in its own list. The Mac launcher opens a native folder chooser. Select the folder itself, even if individual songs appear gray. Keep each mounted folder name unique. Extra folders reconnect on reload while the launcher runs. Choose them again after a restart. Use **Manage** to switch, rename, duplicate, sort, export or delete playlists. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 
@@ -205,7 +211,7 @@ npm run build
 npm run preview
 ```
 
-To check the built player in Chromium and WebKit, run `npx playwright install chromium webkit` once and `npm run test:browser` after building. The browser suite uses two loopback origins and synthetic test signals. It needs no real station, library or account.
+To check the built player in Chromium and WebKit, run `npx playwright install chromium webkit` once and `npm run test:browser` after building. The browser suite uses loopback origins, synthetic test signals and disposable folders. It also checks selective import, reload, folder disconnection and retry. It needs no real station, library or account.
 
 The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](.github/workflows/pages.yml) tests and builds each push to main, then deploys the static site from `dist/`.
 

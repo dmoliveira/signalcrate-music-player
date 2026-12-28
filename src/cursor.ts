@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import type { Skin } from './model'
 
 const colors: Record<Skin, string> = {
+  Cobalt: '#69d9ff', Dusk: '#ff9780', Mono: '#ffffff',
   Graphite: '#b2fb28', Silver: '#2477f6', Ultraviolet: '#ff68ed',
   Amber: '#ffb451', Lagoon: '#57e5d6', Arcade: '#7ff579'
 }

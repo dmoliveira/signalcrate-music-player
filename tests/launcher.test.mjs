@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, open, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -80,6 +80,16 @@ test('the launcher serves the bundled player while every disk worker is blocked'
   const session = await (await request('/connect', { method: 'POST', headers })).json()
   assert.equal(session.libraries.length, 2)
   assert.deepEqual(session.folders, ['music', 'extra'])
+  assert.equal(session.initialCount, 2)
+  const cached = await (await request(session.library + '?resume=true')).json()
+  assert.equal(cached.reused, true)
+  await writeFile(join(music, 'second.mp3'), 'new file')
+  const changed = new Date(Date.now() - 10000)
+  await utimes(music, changed, changed)
+  const latest = await (await request(session.library + '?resume=true')).json()
+  assert.equal(latest.items.length, 2)
+  assert.equal(latest.reused, undefined)
+  assert.equal(latest.items.find(item => item.name === 'signal.mp3').url, items[0].url)
   const second = session.libraries[1]
   assert.equal((await (await request(second + '?recursive=false')).json()).items.length, 0)
   const album = await (await request(second)).json()

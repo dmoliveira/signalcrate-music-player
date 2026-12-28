@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Region } from './section'
+import { cascadeScene } from './cascade'
 import { auroraScene } from './aurora'
 import { watchSize } from './resize'
 import type { Player } from './audio'
@@ -48,7 +49,7 @@ function Scope({ analyzer, visual, motion, skin, panorama = false }: MeterProps)
     let accent = ''
     let highlight = ''
     const active = () => !!analyzer && motion
-    const columns = 24
+    const columns = visual === 'Cascade' ? (panorama ? 72 : 36) : 24
     const peaks = new Float32Array(columns)
     const levels = new Float32Array(columns)
     const binSize = analyzer ? analyzer.context.sampleRate / analyzer.fftSize : 24
@@ -56,12 +57,13 @@ function Scope({ analyzer, visual, motion, skin, panorama = false }: MeterProps)
     const edges = Array.from({ length: columns + 1 }, (_, i) =>
       Math.max(1, Math.round(32 * (16000 / 32) ** (i / columns) / binSize)))
     let last = 0
+    let cascade: ReturnType<typeof cascadeScene> | undefined
     let aurora: ReturnType<typeof auroraScene> | undefined
     function draw() {
       // A detached window can lose its browsing context before React runs cleanup.
       if (!element.isConnected || !element.ownerDocument.defaultView) return
       const now = win.performance.now()
-      if (panorama && aurora && active() && now - last < 30) {
+      if ((cascade || panorama && aurora) && active() && now - last < 30) {
         frame = win.requestAnimationFrame(draw)
         return
       }
@@ -74,6 +76,7 @@ function Scope({ analyzer, visual, motion, skin, panorama = false }: MeterProps)
         element.width = dw
         element.height = dh
         aurora = undefined
+        cascade = undefined
       }
       const width = panorama ? dw : cw
       const height = panorama ? dh : ch
@@ -94,11 +97,15 @@ function Scope({ analyzer, visual, motion, skin, panorama = false }: MeterProps)
         const energy = Math.sqrt(levels.reduce((sum, value) => sum + value * value, 0) / columns)
         player?.style.setProperty('--energy', energy.toFixed(2))
         bars?.forEach((bar, i) => {
-          const amplitude = Math.max(...levels.subarray(i * 5, i * 5 + 5))
+          const count = Math.ceil(columns / 5)
+          const amplitude = Math.max(...levels.subarray(i * count, i * count + count))
           bar.style.setProperty('--level', String(0.3 + 0.7 * amplitude))
         })
       }
-      if (visual === 'Aurora') {
+      if (visual === 'Cascade') {
+        cascade ??= cascadeScene(context, width, height, columns, accent, highlight, panorama)
+        cascade(levels, active() ? last : 0)
+      } else if (visual === 'Aurora') {
         aurora ??= auroraScene(context, width, height, skin, panorama)
         aurora(levels, active() ? last : 0)
       } else if (visual === 'Prism') {

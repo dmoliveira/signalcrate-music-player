@@ -32,10 +32,9 @@ async function registerFolder(selected) {
   }
   if (!folder || !(await stat(root)).isDirectory()) throw new Error('Invalid folder')
   const url = prefix + 'library' + (libraries.size ? '/' + randomUUID() : '')
-  libraries.set(url, { root, folder, music: new Map() })
+  libraries.set(url, { root, folder, music: new Map(), scans: Promise.resolve() })
   return url
 }
-let scanQueue = Promise.resolve()
 const assets = new Map()
 
 // Read at most four directories at a time, even on a deeply nested share.
@@ -72,12 +71,17 @@ async function walk(root, visit, { recursive = true, progress, signal, onSkip } 
 async function scanLibrary(entry, recursive, resume, signal, progress) {
   signal.throwIfAborted()
   const { root, folder, music, snapshot } = entry
-  if (resume && snapshot && (snapshot.recursive || !recursive) && (await stat(root)).isDirectory()) {
+  // Root timestamps catch top-level edits. A short lifetime also bounds
+  // staleness when an SMB server leaves the parent timestamp unchanged.
+  const before = await stat(root)
+  if (!before.isDirectory() || await realpath(root) !== root) throw new Error('Folder unavailable')
+  signal.throwIfAborted()
+  if (resume && snapshot && (snapshot.recursive || !recursive) && entry.modified === before.mtimeMs &&
+    Date.now() - snapshot.scannedAt < 120000) {
     // A preview of the root must not replace a complete index for another tab.
     const items = recursive ? snapshot.items : snapshot.items.filter(item => !item.name.includes('/'))
     return { ...snapshot, items, recursive, reused: true }
   }
-  entry.snapshot = undefined
   const previous = new Map([...music].map(([id, file]) => [file.path, id]))
   const found = new Map()
   let skipped = 0
@@ -93,7 +97,8 @@ async function scanLibrary(entry, recursive, resume, signal, progress) {
   }
   entry.music = found
   const result = { folder, items, skipped, recursive, scannedAt: Date.now() }
-  if (!skipped && items.length) entry.snapshot = result
+  entry.modified = before.mtimeMs
+  entry.snapshot = !skipped && items.length ? result : undefined
   return result
 }
 
@@ -148,7 +153,10 @@ async function serve(req, res) {
   }
   const localAction = req.method === 'POST' && req.headers['sec-fetch-site'] === 'same-origin'
   if (localAction && url.pathname === '/connect' && req.headers['x-signalcrate'] === 'connect') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library', libraries: [...libraries.keys()], folders: [...libraries.values()].map(entry => entry.folder) }))
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      library: prefix + 'library', libraries: [...libraries.keys()],
+      folders: [...libraries.values()].map(entry => entry.folder), initialCount
+    }))
     return
   }
   if (localAction && url.pathname === prefix + 'choose' && req.headers['x-signalcrate'] === 'choose' && process.platform === 'darwin') {
@@ -198,10 +206,11 @@ async function serve(req, res) {
       if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
       res.write(JSON.stringify({ folders, tracks }) + '\n')
     }
-    // Serialize simultaneous refreshes so a slow scan cannot overwrite a newer one.
-    const scan = scanQueue.then(() => scanLibrary(libraries.get(url.pathname), url.searchParams.get('recursive') !== 'false',
+    // A slow or disconnected volume must not serialize scans of other shares.
+    const entry = libraries.get(url.pathname)
+    const scan = entry.scans.then(() => scanLibrary(entry, url.searchParams.get('recursive') !== 'false',
       url.searchParams.get('resume') === 'true', controller.signal, progress))
-    scanQueue = scan.catch(() => {})
+    entry.scans = scan.catch(() => {})
     const library = await scan
     if (res.destroyed || res.writableEnded) return
     if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -237,7 +246,15 @@ if (!selected) {
 }
 const root = await realpath(selected)
 const folder = basename(root)
-for (const path of process.argv.slice(2)) await registerFolder(path)
+await registerFolder(root)
+for (const path of process.argv.slice(3)) {
+  try {
+    await registerFolder(path)
+  } catch {
+    console.warn('An additional folder is missing or has a duplicate name. Reconnect it from Add music.')
+  }
+}
+const initialCount = libraries.size
 // Load only the packaged interface before serving requests. A stalled SMB
 // read can occupy every filesystem worker. Opening the player or Radio must
 // not depend on a free worker. Music still goes through the range reader.

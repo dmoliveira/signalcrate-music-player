@@ -3,12 +3,12 @@ import { readManifest, type Progress } from './manifest'
 
 export const launcherOrigin = 'http://127.0.0.1:4187'
 export const isLauncher = location.origin === launcherOrigin
-const launch = isLauncher && location.hash.match(/^#local=([a-f0-9-]{36})$/)
+const launching = () => isLauncher && /^#local=[a-f0-9-]{36}$/.test(location.hash)
 const sessionKey = 'signalcrate:connected'
 
 export function hasLauncherSession() {
   if (!isLauncher) return false
-  if (launch) return true
+  if (launching()) return true
   try {
     return sessionStorage.getItem(sessionKey) === 'yes'
   } catch {
@@ -19,15 +19,24 @@ export function hasLauncherSession() {
 export async function connectLauncher(signal: AbortSignal, remember = true) {
   const response = await fetch('/connect', { method: 'POST', headers: { 'X-SignalCrate': 'connect' }, signal })
   if (!response.ok) throw new Error('Launcher unavailable')
-  const { library, libraries = [library], folders = [] } = await response.json() as { library: string; libraries?: string[]; folders?: string[] }
-  if (!/^\/local\/[a-f0-9-]{36}\/library$/.test(library)) throw new Error('Unknown launcher')
-  if (remember) try {
+  const { library, libraries, folders, initialCount = 1 } = await response.json() as {
+    library: string; libraries: string[]; folders: string[]; initialCount?: number
+  }
+  if (!/^\/local\/[a-f0-9-]{36}\/library$/.test(library) || !Array.isArray(libraries) ||
+    !Array.isArray(folders) || folders.length !== libraries.length || libraries[0] !== library ||
+    libraries.some(url => url !== library && !url.startsWith(library + '/'))) throw new Error('Unknown launcher')
+  const initial = launching() && location.hash.slice(7) === library.split('/')[2]
+  if (remember) rememberLauncher()
+  return { library, libraries, folders, initial: initial ? initialCount : 0 }
+}
+
+export function rememberLauncher() {
+  if (launching()) history.replaceState(history.state, '', location.pathname + location.search)
+  try {
     sessionStorage.setItem(sessionKey, 'yes')
-    if (launch) history.replaceState(history.state, '', location.pathname + location.search)
   } catch {
     // The current tab can still play the music with storage disabled.
   }
-  return { library, libraries, folders }
 }
 
 export async function chooseMountedFolder(library: string, signal: AbortSignal) {

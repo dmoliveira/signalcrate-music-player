@@ -2,6 +2,9 @@ import type { Skin } from './model'
 
 type Context = CanvasRenderingContext2D
 const palettes = {
+  Cobalt: ['#070d27', '#143476', '#bbe8ff', '#4ccfff', '#5b69ff'],
+  Dusk: ['#210a27', '#79345e', '#ffdb9c', '#ff866d', '#ba42e5'],
+  Mono: ['#0a0b13', '#303746', '#edefff', '#ffffff', '#93abc4'],
   Graphite: ['#031622', '#124550', '#85ffe6', '#baff61', '#9372fc'],
   Silver: ['#071529', '#1c4a82', '#c4eaff', '#61f9ff', '#b577fe'],
   Ultraviolet: ['#100c2f', '#543177', '#ffb8ff', '#ff59e5', '#61deff'],

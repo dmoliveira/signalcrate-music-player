@@ -1,6 +1,7 @@
+import { trackContext } from './catalog'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  AudioLines, CassetteTape, ChartNoAxesColumn, Disc3, EyeOff, Gem, Heart, MountainSnow, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
+  AudioLines, Layers, CassetteTape, ChartNoAxesColumn, Disc3, EyeOff, Gem, Heart, MountainSnow, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack,
   SkipForward, Volume2, VolumeX, X
 } from 'lucide-react'
 import type { Profile } from './model'
@@ -13,7 +14,7 @@ import { Progress } from './Progress'
 import { Jacket } from './Jacket'
 import { TapeDeck } from './TapeDeck'
 
-const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem, Aurora: MountainSnow, Tape: CassetteTape }
+const views = { Vinyl: Disc3, Spectrum: ChartNoAxesColumn, Ribbon: AudioLines, Prism: Gem, Aurora: MountainSnow, Tape: CassetteTape, Cascade: Layers }
 
 // The ring samples the existing analyser. Only the open room has a running animation loop.
 function Halo({ analyzer, skin }: { analyzer?: AnalyserNode; skin: Profile['skin'] }) {
@@ -103,7 +104,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
   profile: Profile; update: UpdateProfile; playback: ReturnType<typeof usePlayback>; motion: boolean; close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const panorama = p.roomMode === 'Aurora'
+  const panorama = p.roomMode === 'Aurora' || p.roomMode === 'Cascade' ? p.roomMode : undefined
   const [quiet, setQuiet] = useState(false)
   function showControls(show: boolean) {
     setQuiet(!show)
@@ -137,7 +138,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
       else if (e.key === 'ArrowLeft') playback.seek(position - 5)
     }}>
     {panorama ? <div className="aurora-sky">
-      <Meter analyzer={analyzer} skin={p.skin} motion={motion} visual="Aurora" panorama />
+      <Meter analyzer={analyzer} skin={p.skin} motion={motion} visual={panorama} panorama />
     </div> : <>
       {p.finish === 'Glass' && <Backdrop />}
       <Jacket className="room-light" {...art} />
@@ -181,7 +182,7 @@ export function ListeningRoom({ profile: p, update, playback, motion, close }: {
               onClick={() => update(prev => toggleFavorite(prev, track.id))}><Heart fill={favorite ? 'currentColor' : 'none'} /></button>}
           </div>
           <h2 key={track.id} data-tip={track.title}>{track.title}</h2>
-          <div className="room-artist">{[track.artist, track.album].filter(Boolean).join(' · ') || track.source}</div>
+          <div className="room-artist">{trackContext(track)}</div>
           <Progress profile={p} playback={playback} update={update} />
           <div className="controls">
             <button disabled={!!online} aria-label="Shuffle" aria-pressed={p.shuffle} onClick={() => update(toggleShuffle)}><Shuffle /></button>

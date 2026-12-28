@@ -124,3 +124,33 @@ main[data-motion=true] .skin-card:is(:hover, [aria-pressed=true]) .mini-meter i 
   .miniature { padding: 6px; gap: 4px }
   .skin-gallery { gap: 7px }
 }
+
+/* Each palette owns its contrast pair, material highlights and meter inks. */
+:is(main, .skin-card)[data-skin=Cobalt] {
+  --base: #040c1d; --surface: #102447; --inset: #061327; --line: #375581;
+  --text: #eff8ff; --muted: #b7d0ee; --quiet: #6182aa; --ink: #011d30;
+  --accent: #69d9ff; --highlight: #e5ffab; --selected: #173e60; --glow: #132f78;
+  --face: linear-gradient(117deg,#528bff25,transparent 70%),repeating-linear-gradient(120deg,#0002 0 1px,transparent 1px 6px);
+}
+:is(main, .skin-card)[data-skin=Dusk] {
+  --base: #1b0c1a; --surface: #331d33; --inset: #201222; --line: #734862;
+  --text: #fff5ec; --muted: #ebc4cf; --quiet: #ab778e; --ink: #3b0d10;
+  --accent: #ff9780; --highlight: #ffdc88; --selected: #572637; --glow: #612541;
+  --face: radial-gradient(ellipse at 45% 110%, #e9693954,transparent 66%),linear-gradient(130deg,#7e4fae40,transparent);
+}
+:is(main, .skin-card)[data-skin=Mono] {
+  --base: #050506; --surface: #151517; --inset: #080809; --line: #505053;
+  --text: #fff; --muted: #d4d4d6; --quiet: #999; --ink: #080809;
+  --accent: #fff; --highlight: #bdbdca; --selected: #353539; --glow: #28282c; --warning: #fff;
+  --face: linear-gradient(118deg,#fff1,transparent 46%);
+}
+main[data-skin=Cobalt] :is(.time-mode time,.track-status,.band output,.row-source) { font-family: ui-monospace, monospace }
+main[data-skin=Cobalt] .track-status { color: var(--accent) }
+main[data-skin=Dusk] :is(.picker,.tabs,.tabs button,.library-actions button) { border-radius: 24px }
+main[data-skin=Dusk] .controls .play { background-image: linear-gradient(145deg,#ffd799,#ff8168) }
+main[data-skin=Mono] :is(.jacket,.tape,.miniature,.illustration,.meter,.room-light) { filter: grayscale(1) }
+main[data-skin=Mono] :is(.tabs,.tabs button,.search,.playlist li,.library-actions button) { border-radius: 5px }
+main[data-skin=Mono] .track-top strong { letter-spacing: -.04em }
+main[data-finish=Glass][data-skin=Cobalt] { --wave-a: #1953cf; --wave-b: #4027c4; --wave-c: #52f3ff }
+main[data-finish=Glass][data-skin=Dusk] { --wave-a: #c43861; --wave-b: #512692; --wave-c: #ffc56c }
+main[data-finish=Glass][data-skin=Mono] { --wave-a: #444; --wave-b: #303030; --wave-c: #aaa; --glass: #101011cd }

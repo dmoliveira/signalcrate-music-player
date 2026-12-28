@@ -1,11 +1,50 @@
-import { memo, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Minus, Plus, RotateCcw, Save, SlidersVertical, Trash2, X, AudioLines, AudioWaveform, Check } from 'lucide-react'
+import { octaveBins, octavePeaks } from './spectrum'
 import { bands, presets, type Profile } from './model'
 import { spaces, type Space } from './acoustics'
 import { colors, type Tone } from './sound'
 import { Picker, options } from './Controls'
 
-export const Equalizer = memo(function Equalizer({ profile, update, openSpace }: {
+// Update the lights without rerendering the sliders or changing their values.
+function BandLights({ analyzer }: { analyzer?: AnalyserNode }) {
+  const target = useRef<SVGGElement>(null)
+  useEffect(() => {
+    const group = target.current
+    if (!group || !analyzer) return
+    const bins = octaveBins(analyzer.context.sampleRate, analyzer.fftSize)
+    const data = new Uint8Array(analyzer.frequencyBinCount)
+    const levels = new Float32Array(bands.length)
+    const bars = Array.from(group.children)
+    let frame = 0, last = 0
+    function draw(now: number) {
+      if (now - last >= 40) {
+        analyzer!.getByteFrequencyData(data)
+        octavePeaks(data, bins, levels, (now - last) / 1000)
+        last = now
+        bars.forEach((bar, i) => bar.setAttribute('transform', 'scale(1 ' + levels[i].toFixed(2) + ')'))
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    const observer = new IntersectionObserver(entries => {
+      cancelAnimationFrame(frame)
+      if (entries.at(-1)?.isIntersecting) frame = requestAnimationFrame(draw)
+    })
+    observer.observe(group.ownerSVGElement!)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [analyzer])
+  if (!analyzer) return null
+  return <g ref={target} className="band-lights" transform="translate(0 100)">
+    {bands.map((frequency, i) => <path key={frequency} transform="scale(1 0)"
+      d={'M' + (30 + i * 20) + ' 0 v-100'} stroke="var(--accent)" strokeWidth="12" strokeDasharray="3 2" />)}
+  </g>
+}
+
+export const Equalizer = memo(function Equalizer({ profile, update, openSpace, analyzer }: {
+  analyzer?: AnalyserNode
   profile: Profile; update: (changes: Partial<Profile>) => void; openSpace: () => void
 }) {
   const [expanded, expand] = useState(false)
@@ -58,6 +97,7 @@ export const Equalizer = memo(function Equalizer({ profile, update, openSpace }:
     </form>}
     <div className={'sliders' + (profile.eq ? '' : ' bypass')}>
       <svg className="curve" viewBox="0 0 220 100" preserveAspectRatio="none" aria-hidden="true">
+        <BandLights analyzer={analyzer} />
         <path d="M0,50 H220" stroke="var(--quiet)" strokeDasharray="2 3" />
         <polygon points={'30,50 ' + points + ' 210,50'} fill="var(--accent)" opacity=".16" />
         <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
