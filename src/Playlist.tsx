@@ -16,7 +16,7 @@ type View = 'playlist' | 'queue' | 'favorites' | 'library'
 export function Playlist({ profile: p, update, index, available, playing, cover, online, play, open, aboutTrack, addTracks, subfolders, busy, connect }: {
   profile: Profile; update: UpdateProfile; index: Map<string, Track>; available: Set<string>
   playing: boolean; cover?: string; online: boolean; play: (id: string, list: string, folder?: string, matches?: string[]) => void
-  open: (target: 'jump' | 'online' | 'playlist' | 'sources' | 'files' | 'folder' | 'organize') => void
+  open: (target: 'jump' | 'online' | 'playlist' | 'sources' | 'music' | 'organize') => void
   addTracks: (ids: string[]) => void
   aboutTrack: (track: Track) => void; subfolders: React.ReactNode; busy: boolean
   connect?: () => void
@@ -194,8 +194,7 @@ export function Playlist({ profile: p, update, index, available, playing, cover,
     </div>
     <div className="library-actions">
       <button aria-label="New playlist" data-tip="New playlist" onClick={() => { switchView('playlist'); open('playlist') }}><Plus />New playlist</button>
-      <button disabled={busy} onClick={() => { switchView('playlist'); open('folder') }}><FolderOpen />Add folder</button>
-      <button className="accent" onClick={() => { switchView('playlist'); open('files') }}><Plus />Add files</button>
+      <button className="accent" disabled={busy} onClick={() => { setSelectedFolder(''); switchView('playlist'); open('music') }}><FolderOpen />Add folder or files</button>
     </div>
     <div className="tabs" role="group" aria-label="Library view">
       <button aria-pressed={view === 'playlist'} onClick={() => switchView('playlist')}>Playlist <span>{list.tracks.length}</span></button>

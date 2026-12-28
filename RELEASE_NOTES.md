@@ -1,3 +1,9 @@
+# SignalCrate v0.12.1
+
+- **Add folder or files** and Play on an empty list now show an in-player choice before opening a system picker.
+- In the local player, select **Use folder** beside a mounted source to add its tracks directly to the current playlist. Repeating the action skips duplicates.
+- Only the individual files option opens a file-only dialog. Leave **Include subfolders** on for nested albums.
+
 # SignalCrate v0.12.0
 
 - 📁 **Add folder** now sits beside **Add files**. The updated Mac launcher lets you select another mounted SMB folder without replacing your first one. Subfolders are included by default. Each folder needs a unique name.

@@ -16,18 +16,18 @@ export function hasLauncherSession() {
   }
 }
 
-export async function connectLauncher(signal: AbortSignal) {
+export async function connectLauncher(signal: AbortSignal, remember = true) {
   const response = await fetch('/connect', { method: 'POST', headers: { 'X-SignalCrate': 'connect' }, signal })
   if (!response.ok) throw new Error('Launcher unavailable')
-  const { library, libraries = [library] } = await response.json() as { library: string; libraries?: string[] }
+  const { library, libraries = [library], folders = [] } = await response.json() as { library: string; libraries?: string[]; folders?: string[] }
   if (!/^\/local\/[a-f0-9-]{36}\/library$/.test(library)) throw new Error('Unknown launcher')
-  try {
+  if (remember) try {
     sessionStorage.setItem(sessionKey, 'yes')
     if (launch) history.replaceState(history.state, '', location.pathname + location.search)
   } catch {
     // The current tab can still play the music with storage disabled.
   }
-  return { library, libraries }
+  return { library, libraries, folders }
 }
 
 export async function chooseMountedFolder(library: string, signal: AbortSignal) {

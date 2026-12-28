@@ -23,7 +23,7 @@
 
 ## 🎧 Start listening
 
-1. Choose **Add files**, drop audio files or a folder onto the player, or choose **Add folder**.
+1. Choose **Add folder or files**. Select a connected folder directly, choose a new folder, or choose individual files. You can also drop a folder onto the player.
 2. Click a track. SignalCrate reads its title, artist, album and embedded artwork when available. Click the cover for file details.
 3. Hover over the waveform for a time preview. Drag to preview a position and release to seek once. The fine highlight shows audio already buffered. Click the visualizer to cycle through **Spectrum**, **Ribbon**, **Prism**, **Aurora** and **Tape**. Click the duration to switch to time remaining.
 4. Click **Pop out player** in the header for a separate mini player. The chevron switches between a small transport and a taller view with the live meter and next track. Click **Up next** in the taller view to jump to any of the next 20 tracks. Keep the main tab open. Both windows control the same playback session and memory cache. Closing the mini player keeps the song playing. Use **Compact player** for a small layout inside the main tab.
@@ -145,7 +145,7 @@ Use `[` and `]` to mark the points on the main player, in the listening room or 
 ## 📁 Play from a PC or NAS
 
 1. On macOS, open Finder and choose **Go → Connect to Server**. Enter an address like `smb://home-nas/Music`. On Windows, open the share in File Explorer or map a network drive.
-2. Drag the parent music folder from Finder or File Explorer onto the player. Alternatively, choose **Add folder → Open read-only folder** when available. If the system disables Open, cancel and choose **Use browser folder picker** or drag the folder directly onto the player.
+2. Drag the parent music folder from Finder or File Explorer onto the player. Alternatively, choose **Add folder or files → Choose a local or network folder** when available. If the system disables Open, cancel and choose **Use browser folder picker** or drag the folder directly onto the player.
 3. Click a track to play it. Leave the source computer connected. Use **Music sources** to refresh or reconnect the folder.
 
 The **Include subfolders** setting is on by default. Uncheck it before adding a folder to include only files immediately inside it. A shallow refresh keeps existing nested entries. If a folder is temporarily unreadable, SignalCrate keeps its playlist entries so you can reconnect it later.
@@ -163,7 +163,7 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 
 The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
 
-The launcher listens on `127.0.0.1:4187` and serves audio only from folders you select. Use **New playlist** before **Add folder** to collect a new share in its own list. The Mac launcher opens a native folder chooser. Select the folder itself, even if individual songs appear gray. Keep each mounted folder name unique. Extra folders reconnect on reload while the launcher runs. Choose them again after a restart. Use **Manage** to switch, rename, duplicate, sort, export or delete playlists. It streams the files using byte ranges. The public page opens a separate local tab for playback.
+The launcher listens on `127.0.0.1:4187` and serves audio only from folders you select. Use **New playlist** before **Add folder or files** to collect a new share in its own list. The Mac launcher opens a native folder chooser. Select the folder itself, even if individual songs appear gray. Keep each mounted folder name unique. Extra folders reconnect on reload while the launcher runs. Choose them again after a restart. Use **Manage** to switch, rename, duplicate, sort, export or delete playlists. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 
 ## 🗃️ Playback cache
 

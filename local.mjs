@@ -148,7 +148,7 @@ async function serve(req, res) {
   }
   const localAction = req.method === 'POST' && req.headers['sec-fetch-site'] === 'same-origin'
   if (localAction && url.pathname === '/connect' && req.headers['x-signalcrate'] === 'connect') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library', libraries: [...libraries.keys()] }))
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library', libraries: [...libraries.keys()], folders: [...libraries.values()].map(entry => entry.folder) }))
     return
   }
   if (localAction && url.pathname === prefix + 'choose' && req.headers['x-signalcrate'] === 'choose' && process.platform === 'darwin') {

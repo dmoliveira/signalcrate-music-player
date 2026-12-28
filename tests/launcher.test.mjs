@@ -79,6 +79,7 @@ test('the launcher serves the bundled player while every disk worker is blocked'
   const headers = { 'X-SignalCrate': 'connect', 'Sec-Fetch-Site': 'same-origin' }
   const session = await (await request('/connect', { method: 'POST', headers })).json()
   assert.equal(session.libraries.length, 2)
+  assert.deepEqual(session.folders, ['music', 'extra'])
   const second = session.libraries[1]
   assert.equal((await (await request(second + '?recursive=false')).json()).items.length, 0)
   const album = await (await request(second)).json()
