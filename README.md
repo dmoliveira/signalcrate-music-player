@@ -163,7 +163,7 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 
 The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player while the same launcher is running can reuse the last complete index of relative filenames and stream addresses. Check its timestamp in **Music sources** and use **Refresh local folder** after adding, moving or deleting music. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
 
-The launcher listens on `127.0.0.1:4187` and serves only the folder chosen at startup. It streams the files using byte ranges. The public page opens a separate local tab for playback.
+The launcher listens on `127.0.0.1:4187` and serves audio only from folders you select. Use **New playlist** before **Add folder** to collect a new share in its own list. The Mac launcher opens a native folder chooser. Select the folder itself, even if individual songs appear gray. Keep each mounted folder name unique. Extra folders reconnect on reload while the launcher runs. Choose them again after a restart. Use **Manage** to switch, rename, duplicate, sort, export or delete playlists. It streams the files using byte ranges. The public page opens a separate local tab for playback.
 
 ## 🗃️ Playback cache
 

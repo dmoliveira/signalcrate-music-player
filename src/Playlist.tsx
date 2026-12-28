@@ -16,7 +16,7 @@ type View = 'playlist' | 'queue' | 'favorites' | 'library'
 export function Playlist({ profile: p, update, index, available, playing, cover, online, play, open, aboutTrack, addTracks, subfolders, busy, connect }: {
   profile: Profile; update: UpdateProfile; index: Map<string, Track>; available: Set<string>
   playing: boolean; cover?: string; online: boolean; play: (id: string, list: string, folder?: string, matches?: string[]) => void
-  open: (target: 'jump' | 'online' | 'playlist' | 'sources' | 'files' | 'organize') => void
+  open: (target: 'jump' | 'online' | 'playlist' | 'sources' | 'files' | 'folder' | 'organize') => void
   addTracks: (ids: string[]) => void
   aboutTrack: (track: Track) => void; subfolders: React.ReactNode; busy: boolean
   connect?: () => void
@@ -188,10 +188,13 @@ export function Playlist({ profile: p, update, index, available, playing, cover,
         switchView('playlist')
       }} items={p.lists.map(item => ({ value: item.id, label: item.name, detail: String(item.tracks.length) }))} />
       <button aria-label="Organize playlist" data-tip="Organize playlist" onClick={() => open('organize')}>
-        <Ellipsis />
+        <Ellipsis />Manage
       </button>
-      <button aria-label="New playlist" data-tip="New playlist" onClick={() => { switchView('playlist'); open('playlist') }}><Plus /></button>
       <button aria-label="Sources" data-tip="Add a folder or manage sources" onClick={() => open('sources')}><FolderOpen /></button>
+    </div>
+    <div className="library-actions">
+      <button aria-label="New playlist" data-tip="New playlist" onClick={() => { switchView('playlist'); open('playlist') }}><Plus />New playlist</button>
+      <button disabled={busy} onClick={() => { switchView('playlist'); open('folder') }}><FolderOpen />Add folder</button>
       <button className="accent" onClick={() => { switchView('playlist'); open('files') }}><Plus />Add files</button>
     </div>
     <div className="tabs" role="group" aria-label="Library view">
@@ -306,7 +309,7 @@ export function Playlist({ profile: p, update, index, available, playing, cover,
           <span>{connect ? 'Use the folder selected in the Mac launcher.' : 'Drag a mounted network folder from Finder or File Explorer.'}</span>
           <div className="folder-actions">
             <button className={connect ? 'accent' : 'outline'} disabled={busy} onClick={() => connect ? connect() : open('sources')}>
-              <FolderOpen />{connect ? 'Connect mounted folder' : 'Add folder'}
+              <FolderOpen />{connect ? 'Connect mounted folder' : 'Music sources'}
             </button>
             {subfolders}
           </div>

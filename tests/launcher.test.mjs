@@ -24,6 +24,9 @@ test('the launcher serves the bundled player while every disk worker is blocked'
   })
   const site = join(dir, 'dist')
   const music = join(dir, 'music')
+  const extra = join(dir, 'extra')
+  await mkdir(join(extra, 'album'), { recursive: true })
+  await writeFile(join(extra, 'album', 'song.flac'), 'fLaC')
   await mkdir(site)
   await mkdir(music)
   await writeFile(join(site, 'index.html'), '<title>SignalCrate</title>')
@@ -56,7 +59,7 @@ test('the launcher serves the bundled player while every disk worker is blocked'
       process.send('queued')
     })
   `)
-  worker = fork(join(dir, 'fixture.mjs'), [music], {
+  worker = fork(join(dir, 'fixture.mjs'), [music, extra], {
     cwd: dir, silent: true, execArgv: [], env: { ...process.env, UV_THREADPOOL_SIZE: '1' }
   })
   const lines = createInterface(worker.stdout)
@@ -72,6 +75,18 @@ test('the launcher serves the bundled player while every disk worker is blocked'
   const manifest = await request('/local/' + url.hash.slice(7) + '/library')
   const { items } = await manifest.json()
   assert.equal(items.length, 1)
+  const base = '/local/' + url.hash.slice(7)
+  const headers = { 'X-SignalCrate': 'connect', 'Sec-Fetch-Site': 'same-origin' }
+  const session = await (await request('/connect', { method: 'POST', headers })).json()
+  assert.equal(session.libraries.length, 2)
+  const second = session.libraries[1]
+  assert.equal((await (await request(second + '?recursive=false')).json()).items.length, 0)
+  const album = await (await request(second)).json()
+  assert.equal(album.items[0].name, 'album/song.flac')
+  assert.equal(await (await request(album.items[0].url)).text(), 'fLaC')
+  assert.equal((await request(base + '/choose', { method: 'POST', headers: {
+    'X-SignalCrate': 'choose', 'Sec-Fetch-Site': 'cross-site'
+  } })).status, 403)
   const queued = once(worker, 'message')
   worker.send('hold')
   await queued

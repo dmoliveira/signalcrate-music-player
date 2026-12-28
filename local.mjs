@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createServer } from 'node:http'
 import { createReadStream } from 'node:fs'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
@@ -19,7 +21,20 @@ const mime = {
   '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.oga': 'audio/ogg',
   '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.webm': 'audio/webm', '.mp4': 'audio/mp4'
 }
-let music = new Map()
+const libraries = new Map()
+let choosing = false
+async function registerFolder(selected) {
+  const root = await realpath(selected)
+  const folder = basename(root)
+  for (const [url, entry] of libraries) {
+    if (entry.root === root) return url
+    if (entry.folder === folder) throw new Error('Duplicate folder name')
+  }
+  if (!folder || !(await stat(root)).isDirectory()) throw new Error('Invalid folder')
+  const url = prefix + 'library' + (libraries.size ? '/' + randomUUID() : '')
+  libraries.set(url, { root, folder, music: new Map() })
+  return url
+}
 let scanQueue = Promise.resolve()
 const assets = new Map()
 
@@ -54,15 +69,15 @@ async function walk(root, visit, { recursive = true, progress, signal, onSkip } 
 
 // Only this launcher's most recent complete index is eligible for reuse.
 // It contains opaque stream URLs and relative names, never audio bytes.
-let snapshot
-async function scanLibrary(recursive, resume, signal, progress) {
+async function scanLibrary(entry, recursive, resume, signal, progress) {
   signal.throwIfAborted()
+  const { root, folder, music, snapshot } = entry
   if (resume && snapshot && (snapshot.recursive || !recursive) && (await stat(root)).isDirectory()) {
     // A preview of the root must not replace a complete index for another tab.
     const items = recursive ? snapshot.items : snapshot.items.filter(item => !item.name.includes('/'))
     return { ...snapshot, items, recursive, reused: true }
   }
-  snapshot = undefined
+  entry.snapshot = undefined
   const previous = new Map([...music].map(([id, file]) => [file.path, id]))
   const found = new Map()
   let skipped = 0
@@ -76,9 +91,9 @@ async function scanLibrary(recursive, resume, signal, progress) {
   for (const [id, file] of music) {
     if (skipped || (!recursive && file.name.includes('/'))) found.set(id, file)
   }
-  music = found
+  entry.music = found
   const result = { folder, items, skipped, recursive, scannedAt: Date.now() }
-  if (!skipped && items.length) snapshot = result
+  if (!skipped && items.length) entry.snapshot = result
   return result
 }
 
@@ -133,7 +148,25 @@ async function serve(req, res) {
   }
   const localAction = req.method === 'POST' && req.headers['sec-fetch-site'] === 'same-origin'
   if (localAction && url.pathname === '/connect' && req.headers['x-signalcrate'] === 'connect') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library' }))
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library: prefix + 'library', libraries: [...libraries.keys()] }))
+    return
+  }
+  if (localAction && url.pathname === prefix + 'choose' && req.headers['x-signalcrate'] === 'choose' && process.platform === 'darwin') {
+    if (choosing) return res.writeHead(409).end()
+    choosing = true
+    const abort = new AbortController()
+    res.once('close', () => abort.abort())
+    try {
+      const { stdout } = await promisify(execFile)('/usr/bin/osascript', [
+        '-e', 'POSIX path of (choose folder with prompt "Add a mounted music folder to SignalCrate")'
+      ], { signal: abort.signal })
+      const library = await registerFolder(stdout.replace(/\n$/, ''))
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ library }))
+    } catch (error) {
+      if (!res.destroyed) res.writeHead(error.stderr?.includes('-128') ? 204 : 422).end()
+    } finally {
+      choosing = false
+    }
     return
   }
   if (localAction && url.pathname === prefix + 'stop' && req.headers['x-signalcrate'] === 'stop') {
@@ -148,12 +181,12 @@ async function serve(req, res) {
   if (url.pathname.startsWith(prefix)) {
     // A disconnected mount can leave an OS read pending long after a client
     // has gone away. Bound the idle response, including native playback.
-    res.setTimeout(35000, () => {
+    res.setTimeout(libraries.has(url.pathname) ? 180000 : 35000, () => {
       if (res.headersSent) res.destroy()
       else if (!res.destroyed) res.writeHead(503).end()
     })
   }
-  if (url.pathname === prefix + 'library') {
+  if (libraries.has(url.pathname)) {
     // Only the player opts into progress records. Other callers still get one JSON document.
     const streaming = req.method === 'GET' && req.headers.accept === 'application/x-ndjson'
     const controller = new AbortController()
@@ -166,7 +199,7 @@ async function serve(req, res) {
       res.write(JSON.stringify({ folders, tracks }) + '\n')
     }
     // Serialize simultaneous refreshes so a slow scan cannot overwrite a newer one.
-    const scan = scanQueue.then(() => scanLibrary(url.searchParams.get('recursive') !== 'false',
+    const scan = scanQueue.then(() => scanLibrary(libraries.get(url.pathname), url.searchParams.get('recursive') !== 'false',
       url.searchParams.get('resume') === 'true', controller.signal, progress))
     scanQueue = scan.catch(() => {})
     const library = await scan
@@ -176,7 +209,12 @@ async function serve(req, res) {
     return
   }
   if (url.pathname.startsWith(prefix)) {
-    const item = music.get(url.pathname.slice(prefix.length))
+    const id = url.pathname.slice(prefix.length)
+    let item
+    for (const entry of libraries.values()) {
+      item = entry.music.get(id)
+      if (item) break
+    }
     if (item && await realpath(item.path) === item.path && !res.destroyed && !res.writableEnded) {
       return stream(req, res, item.path)
     }
@@ -199,6 +237,7 @@ if (!selected) {
 }
 const root = await realpath(selected)
 const folder = basename(root)
+for (const path of process.argv.slice(2)) await registerFolder(path)
 // Load only the packaged interface before serving requests. A stalled SMB
 // read can occupy every filesystem worker. Opening the player or Radio must
 // not depend on a free worker. Music still goes through the range reader.

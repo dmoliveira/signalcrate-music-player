@@ -1,3 +1,9 @@
+# SignalCrate v0.12.0
+
+- 📁 **Add folder** now sits beside **Add files**. The updated Mac launcher lets you select another mounted SMB folder without replacing your first one. Subfolders are included by default. Each folder needs a unique name.
+- 🎵 Choose **New playlist** to start empty or copy the active list. **Manage** shows your playlists and track counts alongside rename, duplicate, sort, export and delete controls.
+- Download the new Mac ZIP and restart the launcher to use the native chooser. GitHub Pages uses your browser’s folder picker.
+
 # SignalCrate v0.11.0
 
 - 📻 Press **R** to open **Radio & streams**. Play a direct HTTPS station or audio file, save public addresses per profile, or open a music site in its own tab. Rainwave and OC ReMix have dedicated shortcuts.
