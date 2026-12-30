@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import { ChevronRight, FileMusic, FolderOpen, HardDrive, ListMusic, Radio, Search } from 'lucide-react'
+import { Cloud, ChevronRight, FileMusic, FolderOpen, HardDrive, ListMusic, Radio, Search } from 'lucide-react'
 import { isLauncher, launcherOrigin } from './launcher'
 import { trackCount } from './catalog'
 import type { Profile } from './model'
 
-export function AddMusic({ profile, folders, busy, error, subfolders, useFolder, explore, chooseFolder, chooseFiles, build, online }: {
+export function AddMusic({ profile, folders, busy, error, subfolders, useFolder, explore, chooseFolder, chooseFiles, build, online, drive }: {
   profile: Profile; folders: string[]; busy: boolean; error: boolean; subfolders: ReactNode
   useFolder: (folder: string) => void; explore: (folder: string) => void
-  chooseFolder: () => void; chooseFiles: () => void; build: () => void; online: () => void
+  chooseFolder: () => void; chooseFiles: () => void; build: () => void; online: () => void; drive: () => void
 }) {
   const list = profile.lists.find(item => item.id === profile.list)!
   const counts = new Map<string, number>()
@@ -39,6 +39,9 @@ export function AddMusic({ profile, folders, busy, error, subfolders, useFolder,
     <div className="source-choices">
       <button disabled={busy} onClick={chooseFolder}>
         <FolderOpen /><span><strong>Local or network folder</strong><small>Pick a folder or drag it onto the player</small></span><ChevronRight />
+      </button>
+      <button disabled={busy} onClick={drive}>
+        <Cloud /><span><strong>Google Drive</strong><small>Browse your music folders and subfolders</small></span><ChevronRight />
       </button>
       <button disabled={busy} onClick={chooseFiles}>
         <FileMusic /><span><strong>Individual files</strong><small>Audio files, M3U or PLS playlists</small></span><ChevronRight />

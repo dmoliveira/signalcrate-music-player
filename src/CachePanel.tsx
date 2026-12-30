@@ -64,12 +64,12 @@ export function CachePanel({ profile: p, update, playback }: Props) {
       <Picker label="Maximum cache size" value={String(p.cacheMiB)} change={value => update({ cacheMiB: Number(value) })}
         items={cacheSizes.map(size => ({ value: String(size), label: size ? size + ' MiB' : 'Off' }))} />
     </div>
-    {isLauncher && limit > 0 && <>
+    {(isLauncher || playback.track?.driveFile) && limit > 0 && <>
       <div className="cache-setting">Network reads
         <Picker label="Network reads" items={batches} value={String(p.networkBlocks)}
           change={value => update({ networkBlocks: Number(value) as Profile['networkBlocks'] })} />
       </div>
-      <p>Larger reads combine nearby blocks on the mounted share. Smaller reads suit frequent seeking.</p>
+      <p>Larger reads combine nearby blocks on the network. Smaller reads suit frequent seeking.</p>
     </>}
     <label className="cache-setting">Clear when changing tracks
       <input type="checkbox" checked={p.clearOnChange} disabled={!limit}

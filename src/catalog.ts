@@ -70,12 +70,16 @@ export function uniqueName(lists: Playlist[], suggestion: string) {
 
 // Opening a folder preview must never implicitly subscribe a curated playlist
 // to every new file on the share. Preserve any existing source playlist link.
-export function saveSelection(profile: Profile, ids: string[], name?: string, source?: { tracks: Track[]; folder: string }) {
+export function saveSelection(profile: Profile, ids: string[], name?: string, source?: { tracks: Track[]; folder: string; drive?: { id: string; folder: string } }) {
   const library = source ? mergeTracks(profile, source.tracks, source.folder, true, true, null) : profile
   const known = new Set(library.tracks.map(item => item.id))
   const tracks = [...new Set(ids.filter(id => known.has(id)))]
   if (!tracks.length) return profile
   const visible = { ...library, showQueue: true, compact: false }
+  const drive = source?.drive
+  if (drive && !library.driveFolders?.some(root => root.id === drive.id)) {
+    visible.driveFolders = [...(library.driveFolders ?? []), drive]
+  }
   if (!name) return addToPlaylist(visible, library.list, tracks)
   const list = crypto.randomUUID()
   return { ...visible, list, lists: [...library.lists, { id: list, name: uniqueName(library.lists, name), tracks }] }

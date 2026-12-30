@@ -1,3 +1,11 @@
+# SignalCrate v0.14.0
+
+- ☁️ **Add folder or files → Google Drive** opens music from Drive for desktop or a configured Google web client.
+- 📁 Browse My Drive, shared folders and shared drives, or paste a folder link. Include nested albums by default. Preview, search and build a playlist before streaming.
+- 🎵 Drive playback uses the same bounded memory cache, equalizer and controls as local tracks. Reconnect from Music sources after a reload.
+
+[Google Drive setup and privacy](https://github.com/dmoliveira/signalcrate-music-player/blob/v0.14.0/docs/google-drive.md) · [Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.14.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.13.0
 
 - 📁 Choose **Add folder or files → Explore** beside a mounted folder to browse subfolders, filter by format or repeated filename, and add just the matches to a playlist. Preview reads the index without requesting audio.

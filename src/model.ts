@@ -21,7 +21,9 @@ export const presets = {
   'Loudness': [4, 3, 2, 0, -1, -1, 0, 1, 2, 3],
   'Late night': [-4, -3, -2, 0, 1, 2, 2, 0, -1, -2]
 }
+export type DriveFolder = { id: string; folder: string }
 export type Track = {
+  driveFile?: string
   id: string
   title: string
   path: string
@@ -69,6 +71,7 @@ export type Profile = {
   current?: string
   position: number
   folders: string[]
+  driveFolders?: DriveFolder[]
   includeSubfolders: boolean
   animations: Motion
   themedCursor: boolean
@@ -180,7 +183,14 @@ export function mergeTracks(profile: Profile, incoming: Track[], folder?: string
   }
   const added: string[] = []
   for (const track of incoming) {
-    if (all.has(track.id)) continue
+    const existing = all.get(track.id)
+    if (existing) {
+      // Drive identities survive file moves and renames. Preserve tags already read.
+      if (track.driveFile && track.path !== existing.path) {
+        all.set(track.id, { ...existing, path: track.path, title: existing.artist || existing.album ? existing.title : track.title })
+      }
+      continue
+    }
     added.push(track.id)
     all.set(track.id, track)
   }

@@ -3,7 +3,7 @@ import { Player } from './audio'
 import { Tuner, type Broadcast } from './Tuner'
 import { nextStation, type Station } from './online'
 import { playOnce } from './jump'
-import { idleCache } from './stream'
+import { idleCache, type StreamFile } from './stream'
 import { readTags } from './metadata'
 import { nextTrack, previousTrack, selectTrack, jumpToQueued } from './queue'
 import { savePosition } from './storage'
@@ -12,7 +12,7 @@ import { markRegion, watchRegion, type Region } from './section'
 import type { Profile, Track } from './model'
 
 export type UpdateProfile = (changes: Partial<Profile> | ((profile: Profile) => Profile)) => void
-export type AudioSource = File | FileSystemFileHandle | string
+export type AudioSource = StreamFile | FileSystemFileHandle
 
 type Options = {
   profile: Profile
@@ -222,6 +222,12 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       if (!audio.error || !audio.src) return
       setBuffering(false)
       const player = engine.current
+      if (active.current && index.get(active.current)?.driveFile) {
+        setPlaying(false)
+        advancing.current = false
+        notify('Google Drive could not read this track. Retry or reconnect in Music sources.')
+        return
+      }
       if (player?.stream.streaming && advancing.current) {
         const ticket = intent.current
         void player.retryDirect(audio.currentTime).catch(() => {
@@ -260,7 +266,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     try {
       const player = prepare()
       void player.context.resume()
-      const data = typeof source === 'string' || source instanceof File ? source : await source.getFile()
+      const data = typeof source !== 'string' && 'getFile' in source ? await source.getFile() : source
       if (ticket !== intent.current) return
       tuner.close()
       tags.current?.abort()
@@ -281,7 +287,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       await player.load(data, item.id, at)
       if (ticket !== intent.current) return
       // Wait until playback has opened the worker stream before sharing it with the tag reader.
-      const tagSource = player.stream.streaming || typeof data === 'string' ? player.audio.src : data
+      const tagSource = player.stream.streaming || !(data instanceof File) ? player.audio.src : data
       void readTags(tagSource, item, controller.signal).then(result => {
         if (!result || controller.signal.aborted || ticket !== intent.current) return
         if (result.cover) setCover(URL.createObjectURL(result.cover))
@@ -299,6 +305,9 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
         notify('Press Play to allow audio in this browser.')
       } else if (err instanceof DOMException && ['NotFoundError', 'NotReadableError', 'SecurityError'].includes(err.name)) {
         unavailable(item)
+      } else if (item.driveFile && !engine.current?.stream.streaming) {
+        setPlaying(false)
+        notify('Allow service workers and reload to stream from Google Drive, or use Drive for desktop.')
       } else if (!engine.current?.stream.streaming && engine.current?.audio.error) {
         notify('Could not play ' + item.title + '. Check the file or reconnect its folder.')
       }

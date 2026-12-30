@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Radio, Search, AppWindow, ArrowDownAZ, LibraryBig, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
+  Cloud, Radio, Search, AppWindow, ArrowDownAZ, LibraryBig, Download, Upload, Disc3, ChevronDown, CircleHelp, Clock, Copy, Dock, Pencil, FolderOpen, HardDrive, Heart, ListMusic, Maximize2, Minimize2, Music,
   Palette, Pause, Play, RefreshCw, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   SlidersHorizontal, Trash2, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
@@ -26,11 +26,14 @@ import { Jump } from './JumpPanel'
 import { Jacket } from './Jacket'
 import { collect, folderPicker, getFolder, saveFolder, scan, scanDropped, type Folder } from './files'
 import { chooseMountedFolder, connectLauncher, hasLauncherSession, isLauncher, launcherOrigin, readMountedFolder, rememberLauncher, stopLauncher } from './launcher'
-import { formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track } from './model'
+import { formatTime, mergeTracks, newProfile, nextVisual, speeds, type Profile, type Track, type DriveFolder } from './model'
 import { LibraryConflict, readLibrary, saveLibrary, type Library } from './storage'
 import { usePlayback, type AudioSource, type UpdateProfile } from './playback'
 import { addToPlaylist, deletePlaylist, enqueue, toggleFavorite, toggleShuffle, updateList } from './queue'
 import { Playlist } from './Playlist'
+import { DrivePanel } from './DrivePanel'
+import { revokeDrive } from './driveAuth'
+import type { DrivePreview, DriveSession } from './drive'
 import { SourceStatus, type ScanInfo } from './SourceStatus'
 import { AddMusic } from './AddMusic'
 import { MountedPreview, PlaylistBuilder, type Preview } from './PlaylistBuilder'
@@ -127,7 +130,7 @@ type Props = {
 }
 
 const titles = {
-  builder: 'Build a playlist', preview: 'Explore folder', music: 'Add music', online: 'Radio & streams', jump: 'Jump to track', browse: 'Browse music', profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
+  drive: 'Google Drive', builder: 'Build a playlist', preview: 'Explore folder', music: 'Add music', online: 'Radio & streams', jump: 'Jump to track', browse: 'Browse music', profiles: 'Profiles', skins: 'Skins', space: 'Acoustic space', sources: 'Music sources', help: 'Using SignalCrate',
   playlist: 'New playlist', rename: 'Rename playlist', cache: 'Playback cache', playback: 'Playback',
   track: 'Track details', add: 'Add to playlist', organize: 'Organize playlist',
   delete: 'Delete playlist?', duplicate: 'Duplicate playlist', import: 'Import playlist'
@@ -159,6 +162,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     if (modal !== 'import') setImported(undefined)
   }, [modal])
   const [notice, setNotice] = useState('')
+  const [drive, setDrive] = useState<DriveSession>()
+  const [driveTarget, setDriveTarget] = useState<DriveFolder>()
   const [localName, setLocalName] = useState('')
   const [scans, setScans] = useState(new Map<string, ScanInfo>())
   function recordScan(name: string, { scannedAt, skipped, reused, failed }: ScanInfo) {
@@ -186,6 +191,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   }
   const list = p.lists.find(item => item.id === p.list)!
 
+  function openDrive(target?: DriveFolder) {
+    setDriveTarget(target)
+    setModal('drive')
+  }
   function unavailable(track: Track) {
     setRoom(false)
     files.current.delete(track.id)
@@ -203,6 +212,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       setModal('music')
     } else if (hasLauncherSession()) void openLocalLibrary('restore')
     for (const name of p.folders) {
+      if (p.driveFolders?.some(root => root.folder === name)) continue
       void getFolder(p.id, name).then(async handle => {
         if (!mounted || !handle) return
         folders.current.set(name, handle)
@@ -318,6 +328,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   function addFiles(input: File[], autoplay = true, reconnect?: string) {
     if (!input.length) return
     const folder = input[0].webkitRelativePath?.split('/')[0] || undefined
+    if (folder && p.driveFolders?.some(root => root.folder === folder)) {
+      setNotice('This folder name is already used by Google Drive. Choose a different folder.')
+      return
+    }
     if (reconnect && folder !== reconnect) {
       setNotice('Choose the folder named ' + reconnect + ' to reconnect it.')
       return
@@ -340,7 +354,11 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       void playback.playImported(mergeTracks(p, tracks, folder, p.includeSubfolders), tracks[0])
     }
   }
-  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, AudioSource>; skipped?: number }, preview = false, destination?: string) {
+  function addFolder(name: string, result: { tracks: Track[]; handles: Map<string, AudioSource>; skipped?: number; drive?: DriveFolder }, preview = false, destination?: string) {
+    if (p.driveFolders?.some(root => root.folder === name) && !result.drive) {
+      setNotice('This folder name is already used by Google Drive. Choose a different folder.')
+      return false
+    }
     if (!result.tracks.length) {
       setNotice(p.includeSubfolders
         ? 'No supported audio files found. Your playlist is unchanged.'
@@ -370,8 +388,38 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     setReading('')
     setNotice('Scan stopped. You can refresh the folder in Music sources.')
   }
-  function saveBuiltList(ids: string[], name?: string, source?: Preview) {
-    if (source) {
+  function disconnectDrive(expired = false) {
+    if (!drive) return
+    if (!expired) revokeDrive(drive)
+    if (p.current && index.get(p.current)?.driveFile && !online) {
+      playback.rememberPosition()
+      playback.release()
+    }
+    playback.engine.current?.stream.clear()
+    for (const [id, file] of files.current) {
+      if (typeof file !== 'string' && 'kind' in file && file.kind === 'drive') files.current.delete(id)
+    }
+    setAvailable(new Set(files.current.keys()))
+    setDrive(undefined)
+    setModal('sources')
+    setNotice(expired ? 'Google Drive access expired. Reconnect to continue.' : 'Google Drive disconnected.')
+  }
+  useEffect(() => {
+    if (!drive) return
+    const timer = window.setTimeout(() => disconnectDrive(true), Math.max(0, drive.expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [drive, p.current, online])
+  function refreshDrive(source: DrivePreview) {
+    addFolder(source.folder, source, !!source.skipped)
+    recordScan(source.folder, source)
+    setModal('sources')
+  }
+  function saveBuiltList(ids: string[], name?: string, source?: Preview | DrivePreview) {
+    if (source && 'drive' in source) {
+      for (const [id, file] of source.handles) files.current.set(id, file)
+      setAvailable(new Set(files.current.keys()))
+      recordScan(source.folder, source)
+    } else if (source) {
       rememberLauncher()
       localLibrary.current = source.library
       for (const [id, url] of source.handles) files.current.set(id, url)
@@ -401,7 +449,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       if (choose) setReading('Choose a folder on your Mac…')
       const urls = choose ? [await chooseMountedFolder(library, request.signal)] :
         selected ? [libraries[names.indexOf(selected)]] :
-          restoreSources(names, p.folders, initial).map(name => libraries[names.indexOf(name)])
+          restoreSources(names, p.folders, initial)
+            .filter(name => !p.driveFolders?.some(root => root.folder === name))
+            .map(name => libraries[names.indexOf(name)])
       if (choose && !urls[0]) return
       if (selected && !urls[0]) throw new Error('Folder disconnected')
       const destination = (choose && !selected) || mode === 'add' ? p.list : undefined
@@ -516,6 +566,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     else void importFolder()
   }
   async function importFolder(name?: string) {
+    const driveRoot = p.driveFolders?.find(root => root.folder === name)
+    if (driveRoot) return openDrive(driveRoot)
     if (isLauncher && name && mounted.includes(name)) return openLocalLibrary('refresh', name)
     if (isLauncher && name && !folders.current.has(name) && /Mac/.test(navigator.platform)) {
       return openLocalLibrary('choose', name)
@@ -769,8 +821,11 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       {modal === 'music' && <AddMusic profile={p} folders={mounted} busy={busy} error={launcherError} subfolders={subfolders}
         useFolder={name => { setModal(undefined); void openLocalLibrary('add', name) }}
         explore={name => { setPreviewFolder(name); setModal('preview') }}
-        chooseFolder={() => { setModal(undefined); addDirectory() }}
+        drive={() => openDrive()} chooseFolder={() => { setModal(undefined); addDirectory() }}
         chooseFiles={() => fileInput.current?.click()} build={() => setModal('builder')} online={() => setModal('online')} />}
+      {modal === 'drive' && <DrivePanel profile={p} session={drive} reconnect={driveTarget} subfolders={subfolders}
+        back={() => setModal(driveTarget ? 'sources' : 'music')} desktop={() => { setModal(undefined); addDirectory() }}
+        connect={setDrive} disconnect={() => disconnectDrive()} save={saveBuiltList} refresh={refreshDrive} />}
       {modal === 'preview' && <MountedPreview profile={p} folder={previewFolder} back={() => setModal('music')} save={saveBuiltList} />}
       {modal === 'builder' && <PlaylistBuilder profile={p} back={() => setModal('music')} save={saveBuiltList} />}
       {modal === 'online' && <OnlinePanel profile={p} update={update} active={online} draft={onlineDraft}
@@ -940,6 +995,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
           </button>
           <p className="picker-hint">If Chrome says “Upload”, it’s asking for local access. The player reads your files on this device.</p>
         </>}
+        <button className="choice" disabled={busy} onClick={() => openDrive()}><Cloud />Google Drive
+          <span>{drive ? 'Connected' : 'Browse folders'}</span>
+        </button>
+        {drive && <button className="choice" onClick={() => disconnectDrive()}>Disconnect Google Drive</button>}
         <button className="choice" onClick={() => setModal('online')}><Radio />Open stream or website</button>
         {subfolders}
         <SourceStatus profile={p} update={update} available={available} scans={scans} busy={busy}
@@ -965,6 +1024,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       </>}
       {modal === 'help' && <>
         <p>Choose Add folder or files → Explore to preview a mounted folder before adding anything. Browse subfolders or select a repeated filename such as “master”. Build from library works with tracks already added.</p>
+        <p>Choose Google Drive in Add music. Open a mounted folder with Drive for desktop or connect in your browser. Choose Explore this folder to preview music.</p>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
         <p>Press R for radio or drop a link onto the player to review it. Preview station lists from M3U and PLS files or links. Pause disconnects a live station. Use the stop icon beside the clock to return to your local track.</p>

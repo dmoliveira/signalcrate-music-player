@@ -142,6 +142,14 @@ Open **Playback settings** with the speed button. Start a track, mark **A**, the
 
 Use `[` and `]` to mark the points on the main player, in the listening room or in the pop-out. Use `\`, choose **Clear loop**, seek outside the completed loop or change tracks to clear the markers. The loop follows playback speed and stays local to this session. Browser seeking and network buffering can affect the exact transition.
 
+## ☁️ Play from Google Drive
+
+Choose **Add folder or files → Google Drive**. If you use Google Drive for desktop, select **Drive for desktop** and pick your music folder. Leave **Include subfolders** on to include nested albums.
+
+For direct access, connect with Google and choose **My Drive**, **Shared with me**, **Shared drives** or paste a folder link. Use **Explore this folder** to preview music before adding it. Audio streams on demand. Reconnect in **Music sources** after reloading.
+
+Direct sign-in needs a Google OAuth web client for the site. The [Google Drive guide](docs/google-drive.md) covers setup, permissions and the desktop option.
+
 ## 📁 Play from a PC or NAS
 
 1. On macOS, open Finder and choose **Go → Connect to Server**. Enter an address like `smb://home-nas/Music`. On Windows, open the share in File Explorer or map a network drive.
@@ -185,7 +193,7 @@ Click the memory counter at the bottom of the player. The default is **8 MiB per
 
 On the Mac launcher, **Network reads** combines adjacent 128 KiB blocks into a single request. Start with **512 KiB**. Choose **128 KiB** for frequent skips or **1 MiB** for longer sequential reads. A read can deliver the first block immediately. If the share stalls, SignalCrate tries once more from the first unfinished block. Use **Retry** to restart from the current position or skip to another song.
 
-A service worker keeps encoded audio blocks in RAM. The cap applies to those retained blocks. Current network requests, decoded audio and browser and operating system buffers are separate. If the browser unloads the worker, its cache disappears. The next read can reconnect to the active source in the same tab. If workers are unavailable, playback uses a direct file or stream URL.
+A service worker keeps encoded audio blocks in RAM. The cap applies to those retained blocks. Current network requests, decoded audio and browser and operating system buffers are separate. If the browser unloads the worker, its cache disappears. The next read can reconnect to the active source in the same tab. If workers are unavailable, local playback uses a direct file or stream URL. Direct Google Drive playback requires a service worker.
 
 ## 🔊 What gets saved
 
@@ -193,7 +201,7 @@ SignalCrate saves profiles and playlist metadata in IndexedDB, with a browser st
 
 ### Move a profile between the web player and the Mac launcher
 
-1. Click the profile name and choose **Back up**. Keep the JSON file private. It includes relative filenames, folder names, track metadata, playlists, favorites, recent history, the queue, playback position, your sound presets and preferences.
+1. Click the profile name and choose **Back up**. Keep the JSON file private. It includes relative filenames, folder names, Drive file and folder IDs for connected Drive sources, track metadata, playlists, favorites, recent history, the queue, playback position, your sound presets and preferences.
 2. In the destination player, open **Profiles → Restore** and select the backup (up to 24 MiB). Review the counts, choose a unique name and click **Restore copy**. Your current profile stays active.
 3. Switch to the restored profile, open **Music sources** and reconnect the same folders or files. Music, artwork, cached audio, folder permissions, radio bookmarks and temporary launcher addresses stay out of the backup.
 
@@ -211,7 +219,7 @@ npm run build
 npm run preview
 ```
 
-To check the built player in Chromium and WebKit, run `npx playwright install chromium webkit` once and `npm run test:browser` after building. The browser suite uses loopback origins, synthetic test signals and disposable folders. It also checks selective import, reload, folder disconnection and retry. It needs no real station, library or account.
+To check the built player in Chromium and WebKit, run `npx playwright install chromium webkit` once and `npm run test:browser` after building. The browser suite uses loopback origins, synthetic test signals and disposable folders. It also checks selective import, reload, folder disconnection, retry and Google Drive playback with simulated Google responses. It needs no real station, library or account.
 
 The Vite build uses relative asset paths for GitHub Pages. The [Pages workflow](.github/workflows/pages.yml) tests and builds each push to main, then deploys the static site from `dist/`.
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { FolderOpen, RefreshCw, Search } from 'lucide-react'
+import { Cloud, FolderOpen, RefreshCw, Search } from 'lucide-react'
 import { followFolder } from './catalog'
 import { Picker } from './Controls'
 import type { Profile } from './model'
@@ -30,20 +30,21 @@ export function SourceStatus({ profile, update, busy, available, scans, mounted,
     {profile.folders.map(folder => {
       const info = scans.get(folder)
       const { ready, total } = counts.get(folder) ?? { ready: 0, total: 0 }
-      const local = mounted.includes(folder)
-      const action = local || saved.has(folder) ? 'Refresh' : 'Reconnect'
+      const drive = profile.driveFolders?.some(root => root.folder === folder)
+      const local = drive ? ready > 0 : mounted.includes(folder)
+      const action = local || (!drive && saved.has(folder)) ? 'Refresh' : 'Reconnect'
       const target = profile.folderLists.find(item => item.folder === folder)?.list
       return <section key={folder} className="source-entry" aria-label={folder}>
         <div>
-          <FolderOpen />
+          {drive ? <Cloud /> : <FolderOpen />}
           <div>
             <strong>{folder}</strong>
             <small>{ready.toLocaleString()} of {total.toLocaleString()} linked</small>
           </div>
-          {local && <button aria-label={'Explore ' + folder} data-tip="Explore folder" disabled={busy} onClick={() => preview(folder)}><Search /></button>}
+          {local && !drive && <button aria-label={'Explore ' + folder} data-tip="Explore folder" disabled={busy} onClick={() => preview(folder)}><Search /></button>}
           <button disabled={busy} aria-label={action + ' ' + folder} onClick={() => refresh(folder)}><RefreshCw />{action}</button>
         </div>
-        {info?.failed ? <p role="status">Scan failed. Remount the share, then refresh.</p>
+        {info?.failed ? <p role="status">{drive ? 'Check Google Drive access, then reconnect.' : 'Scan failed. Remount the share, then refresh.'}</p>
           : info?.scannedAt && <small>{info.reused ? 'Saved index' : 'Scanned'} · {new Date(info.scannedAt).toLocaleString()}
             {!!info.skipped && ' · ' + info.skipped + ' skipped'}</small>}
         <div className="source-target">

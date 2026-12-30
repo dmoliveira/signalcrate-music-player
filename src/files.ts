@@ -10,7 +10,7 @@ export const folderPicker = (globalThis as typeof globalThis & {
   showDirectoryPicker?: (options: { mode: 'read' }) => Promise<Folder>
 }).showDirectoryPicker?.bind(globalThis)
 
-const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
+export const supported = /\.(mp3|m4a|aac|wav|wave|flac|ogg|opus|oga|aif|aiff|webm|mp4)$/i
 const collator = new Intl.Collator(undefined, { numeric: true })
 export const byPath = (a: Track, b: Track) => collator.compare(a.path, b.path)
 export function describe(path: string, folder?: string, file?: Pick<File, 'size' | 'lastModified'>): Track {

@@ -7,11 +7,12 @@ import { Picker } from './Controls'
 import { Jacket } from './Jacket'
 
 export type Preview = Awaited<ReturnType<typeof readMountedFolder>> & { library: string }
+type DrivePreview = import('./drive').DrivePreview
 
-type BuildProps = {
+type BuildProps<T = Preview> = {
   profile: Profile
   back: () => void
-  save: (ids: string[], name?: string, source?: Preview) => void
+  save: (ids: string[], name?: string, source?: T) => void
 }
 
 // The preview owns its request. Leaving it cannot attach a folder or change a playlist.
@@ -65,8 +66,8 @@ function PreviewTrack({ track, included }: { track: Track; included: boolean }) 
   </div>
 }
 
-export function PlaylistBuilder({ profile: p, source, save, back, refresh }: BuildProps & {
-  source?: Preview; refresh?: () => void
+export function PlaylistBuilder<T extends Preview | DrivePreview>({ profile: p, source, save, back, refresh }: BuildProps<T> & {
+  source?: T; refresh?: () => void
 }) {
   const list = p.lists.find(item => item.id === p.list)!
   const existing = useMemo(() => new Set(list.tracks), [list.tracks])
@@ -106,7 +107,7 @@ export function PlaylistBuilder({ profile: p, source, save, back, refresh }: Bui
       <button aria-label="Back" onClick={back}><ArrowLeft /></button>
       <div><strong data-tip={directory || label}>{label}</strong>
         <small>{trackCount(total)} · {children.length ? children.length + (children.length === 1 ? ' subfolder' : ' subfolders') : 'Current folder'}
-          {source?.reused && ' · Saved index'}</small></div>
+          {source && 'reused' in source && source.reused && ' · Saved index'}</small></div>
       {directory !== root && <button aria-label="Parent folder" data-tip="Parent folder"
         onClick={() => enter(directory.split('/').slice(0, -1).join('/'))}><ArrowUp /></button>}
       {refresh && <button aria-label="Refresh preview" data-tip="Refresh preview" onClick={refresh}><RefreshCw /></button>}
@@ -143,7 +144,7 @@ export function PlaylistBuilder({ profile: p, source, save, back, refresh }: Bui
       {limit < (folders ? children : matches).length &&
         <button className="more-matches" onClick={() => setLimit(limit + pageSize)}>Show more</button>}
     </div>
-    {source && <p className="builder-note">{source.skipped ? 'Some folders were unreadable. ' : ''}
+    {source && <p className="builder-note">{source.skipped ? 'Some items could not be read. ' : ''}
       All {tracks.length.toLocaleString()} tracks go in Library. Only matches go in your playlist.</p>}
     <div className="builder-destination" role="group" aria-label="Playlist destination">
       <button aria-pressed={!creating} onClick={() => create(false)}><span>{list.name}</span></button>

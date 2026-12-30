@@ -1,4 +1,5 @@
 import { AudioCache, localAudio, streamResponse } from './stream-cache.js'
+import { driveAudio } from './mounted-audio.js'
 
 const sessions = new Map()
 const recoveries = new Map()
@@ -57,7 +58,7 @@ function open(client, { token, file, id, track, limit, batch, clear }) {
   session.request = new AbortController()
   session.cache.hits = session.cache.reads = session.cache.retries = 0
   session.cache.resize(limit, batch)
-  if (typeof file !== 'string') session.cache.removeWhere(block => block.track === session.track && block.id !== id)
+  if (file instanceof File) session.cache.removeWhere(block => block.track === session.track && block.id !== id)
   session.report()
   return session
 }
@@ -128,10 +129,10 @@ async function respond(event, token) {
   const session = sessions.get(event.clientId) || await recover(event.clientId, token)
   if (!session?.file || token !== session.token) return new Response(null, { status: 410 })
   const active = () => session.token === token && !!session.file
-  if (typeof session.file !== 'string') {
+  if (session.file instanceof File) {
     return streamResponse(event.request, session.file, session.cache, session.id, active, session.track)
   }
-  session.remote ??= localAudio(session.file, self.location.origin, {
+  const options = {
     signal: session.request.signal,
     retrying() {
       if (active()) {
@@ -139,7 +140,10 @@ async function respond(event, token) {
         session.report()
       }
     }
-  }).then(file => {
+  }
+  session.remote ??= Promise.resolve(typeof session.file === 'string'
+    ? localAudio(session.file, self.location.origin, options)
+    : driveAudio(session.file, options)).then(file => {
     const id = session.id + ':' + file.size + ':' + file.version
     if (active()) session.cache.removeWhere(block => block.track === session.track && block.id !== id)
     return { file, id }

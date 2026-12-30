@@ -1,7 +1,7 @@
 import { fillImpulse, impact, impulseLength, spaceLevels, type Space } from './acoustics'
 import { bands, type Finish, type Profile } from './model'
 import { saturationCurve, stages, toneSettings } from './sound'
-import { StreamSession, type CacheState } from './stream'
+import { StreamSession, type CacheState, type StreamFile } from './stream'
 
 export class Player {
   readonly audio = new Audio()
@@ -41,7 +41,7 @@ export class Player {
   private batch = 4
   private limit = 0
   private clearOnChange = true
-  private file?: File | string
+  private file?: StreamFile
   private id = ''
   private peaks = new Float32Array(320)
   private signal = new Float32Array(2048)
@@ -209,7 +209,7 @@ export class Player {
     this.peaks.fill(0)
     this.previousSample = -1
   }
-  load(file: File | string, id: string, position: number, direct = false) {
+  load(file: StreamFile, id: string, position: number, direct = false) {
     this.stop(this.clearOnChange)
     this.file = file
     this.id = id
@@ -222,6 +222,7 @@ export class Player {
   async retryDirect(position: number) {
     if (!this.file || !this.stream.streaming) return false
     const file = this.file
+    if (typeof file !== 'string' && !(file instanceof File)) throw new Error('Reconnect Google Drive')
     await this.load(file, this.id, position, true)
     return true
   }

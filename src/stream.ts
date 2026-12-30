@@ -1,3 +1,13 @@
+export type DriveAudio = {
+  kind: 'drive'
+  id: string
+  size: number
+  type: string
+  version: string
+  accessToken: string
+  resourceKey?: string
+}
+export type StreamFile = File | string | DriveAudio
 export const idleCache = {
   bytes: 0, current: 0, earlier: 0, recent: [] as [string, number][],
   hits: 0, reads: 0, retries: 0, pending: 0, streaming: false
@@ -15,7 +25,7 @@ export function registerStreams() {
 export class StreamSession {
   private token?: string
   private worker?: ServiceWorker
-  private source?: { file: File | string; track: string; id: string; batch: number; limit: number }
+  private source?: { file: StreamFile; track: string; id: string; batch: number; limit: number }
   private url?: string
   constructor(private report: (state: CacheState) => void) {
     navigator.serviceWorker?.addEventListener('message', this.message)
@@ -52,11 +62,11 @@ export class StreamSession {
     }
   }
   status() { this.send('status') }
-  open(file: File | string, track: string, limit: number, batch: number, clear: boolean, direct: boolean) {
+  open(file: StreamFile, track: string, limit: number, batch: number, clear: boolean, direct: boolean) {
     const controller = this.controller()
     if (!direct && controller) {
       const token = crypto.randomUUID()
-      const id = typeof file === 'string' ? file : JSON.stringify([track, file.size, file.lastModified])
+      const id = typeof file === 'string' ? file : JSON.stringify([track, file.size, file instanceof File ? file.lastModified : file.version])
       try {
         const source = { file, id, track, limit, batch }
         controller.postMessage({ action: 'open', token, ...source, clear })
@@ -71,6 +81,7 @@ export class StreamSession {
     this.disposeWorker()
     this.report(idleCache)
     if (typeof file === 'string') return file
+    if (!(file instanceof File)) throw new Error('Google Drive requires a service worker.')
     this.url = URL.createObjectURL(file)
     return this.url
   }

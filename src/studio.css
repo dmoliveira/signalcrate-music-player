@@ -1,5 +1,5 @@
 /* Folder chooser and playlist builder use the active skin and material. */
-dialog:has(.add-music, .playlist-builder, .folder-loader) {
+dialog:has(.add-music, .playlist-builder, .folder-loader, .drive-panel) {
   width: min(536px, 95vw); max-height: min(94dvh, 900px); padding: 20px;
   overscroll-behavior: contain;
 }
@@ -87,7 +87,7 @@ main[data-motion=true] :is(.mount-card,.source-choices) button:hover svg:first-c
 main[data-motion=true] .folder-loader > svg { animation: float 1.3s ease-in-out infinite }
 @keyframes source-in { from { opacity: .25; transform: translateY(6px) } }
 @media (max-width: 520px), (max-height: 670px) {
-  dialog:has(.add-music,.playlist-builder,.folder-loader) { padding: 14px; max-height: 96dvh }
+  dialog:has(.add-music,.playlist-builder,.folder-loader,.drive-panel) { padding: 14px; max-height: 96dvh }
   .add-target { flex-wrap: wrap; font-size: 14px }
   .mount-card { gap: 2px; padding: 3px }
   .mount-card .use-folder { display: none }
@@ -223,4 +223,30 @@ dialog:has(.source-status) { width: min(95vw,536px) }
   .deck .sliders { padding-block: 7px }
   .deck .curve { top: 7px }
   .deck .curve, .deck .band input { height: 65px }
+}
+
+.drive-panel, .drive-access { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
+.drive-panel p, .drive-panel small { color: var(--muted); font-size: 13px; margin: 0; line-height: 1.5; overflow-wrap: anywhere }
+.drive-panel [role=alert] { color: var(--warning) }
+.drive-panel a, .drive-access > svg { color: var(--accent) }
+.drive-desktop { gap: 12px; text-align: left; padding: 12px; border-radius: 14px; background: var(--inset) }
+.drive-desktop div { display: grid; flex: 1 }
+.drive-access { padding: 16px; border: 1px solid var(--line); border-radius: 14px }
+.drive-setup summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 700 }
+.drive-setup p { margin: 8px 0 }
+.drive-access label { font-size: 13px; font-weight: 700 }
+.drive-access input { width: 100%; margin-top: 6px; background: var(--inset); padding: 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--text) }
+.drive-panel form { margin: 0; gap: 7px }
+.drive-panel .builder-path div { min-width: 0; display: grid }
+.drive-panel .builder-path :is(strong,small), .drive-list strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.drive-list { height: clamp(118px, 90dvh - 395px, 300px) }
+.drive-list .branch svg:last-child { margin-left: auto; color: var(--muted) }
+.drive-tabs { display: flex; gap: 3px; padding: 4px; background: var(--inset); border-radius: 14px }
+.drive-tabs button { flex: 1; min-width: 0; padding: 7px 4px; font-size: 12px }
+.drive-disconnect { font-size: 12px; color: var(--muted); justify-self: center }
+main[data-motion=true] .drive-panel { animation: source-in .22s ease-out }
+@media (max-width: 420px) {
+  .drive-tabs button { font-size: 11px }
+  .drive-panel .drive-list { padding: 4px }
+  .drive-panel .drive-list .branch { gap: 6px; padding-inline: 5px }
 }

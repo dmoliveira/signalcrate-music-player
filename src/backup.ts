@@ -21,14 +21,15 @@ export function exportProfile(p: Profile, position = p.position) {
       gains: p.gains, preamp: p.preamp, preset: p.preset,
       savedEQ: p.savedEQ.map(({ name, preamp, gains }) => ({ name, preamp, gains }))
     },
-    tracks: p.tracks.map(({ id, title, path, folder, artist, album, duration }) => {
+    tracks: p.tracks.map(({ id, title, path, folder, artist, album, duration, driveFile }) => {
       const [, , size, modified] = folder ? [] : JSON.parse(id)
-      return { title, path, folder, artist, album, duration, size, modified }
+      return { title, path, folder, artist, album, duration, size, modified, driveFile }
     }),
     playlists: p.lists.map(list => ({ name: list.name, tracks: refs(list.tracks) })),
     folders: p.folders.map(name => {
+      const driveId = p.driveFolders?.find(root => root.folder === name)?.id
       const target = p.folderLists.find(item => item.folder === name)
-      return { name, playlist: target && lists.get(target.list) }
+      return { name, playlist: target && lists.get(target.list), driveId }
     }),
     selected: lists.get(p.list), favorites: refs(p.favorites),
     playback: {
@@ -112,7 +113,12 @@ function restoreSettings(p: Profile, value: unknown) {
   })
 }
 
-function readTrack(item: unknown): Track {
+function driveId(value: unknown) {
+  const id = text(value, 256)
+  check(/^[a-zA-Z0-9_-]+$/.test(id))
+  return id
+}
+function readTrack(item: unknown, roots: Map<string, string>): Track {
   const value = record(item)
   const path = text(value.path)
   const parts = path.split('/')
@@ -124,6 +130,11 @@ function readTrack(item: unknown): Track {
     lastModified: number(value.modified, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
   }
   const track = describe(path, folder, info)
+  const root = folder && roots.get(folder)
+  if (root) {
+    track.driveFile = driveId(value.driveFile)
+    track.id = JSON.stringify(['drive', root, track.driveFile])
+  } else check(value.driveFile === undefined)
   track.title = text(value.title)
   if (value.artist !== undefined) track.artist = text(value.artist)
   if (value.album !== undefined) track.album = text(value.album)
@@ -138,7 +149,21 @@ export function importProfile(json: string) {
   check(data.format === 'signalcrate-profile' && data.version === 1)
   const profile = newProfile(name(data.name))
   restoreSettings(profile, data.settings)
-  profile.tracks = array(data.tracks).map(readTrack)
+  const roots = new Map<string, string>()
+  const folders = new Set<string>()
+  for (const entry of array(data.folders, 10000)) {
+    const item = record(entry)
+    const folder = text(item.name)
+    check(folder && folder !== '.' && folder !== '..' && !folder.includes('/') && !folders.has(folder))
+    folders.add(folder)
+    if (item.driveId !== undefined) roots.set(folder, driveId(item.driveId))
+  }
+  profile.folders = [...folders]
+  if (roots.size) {
+    check(new Set(roots.values()).size === roots.size)
+    profile.driveFolders = [...roots].map(([folder, id]) => ({ folder, id }))
+  }
+  profile.tracks = array(data.tracks).map(item => readTrack(item, roots))
   check(new Set(profile.tracks.map(track => track.id)).size === profile.tracks.length)
   const trackId = (key: unknown) => pick(profile.tracks, key).id
   const refs = (items: unknown) => array(items).map(trackId)
@@ -148,15 +173,10 @@ export function importProfile(json: string) {
   })
   const listId = (key: unknown) => pick(profile.lists, key).id
   profile.list = listId(data.selected)
-  const folders = new Set<string>()
   for (const entry of array(data.folders, 10000)) {
     const item = record(entry)
-    const folder = text(item.name)
-    check(folder && folder !== '.' && folder !== '..' && !folder.includes('/') && !folders.has(folder))
-    folders.add(folder)
-    if (item.playlist !== undefined) profile.folderLists.push({ folder, list: listId(item.playlist) })
+    if (item.playlist !== undefined) profile.folderLists.push({ folder: text(item.name), list: listId(item.playlist) })
   }
-  profile.folders = [...folders]
   check(profile.tracks.every(track => !track.folder || folders.has(track.folder)))
   profile.favorites = refs(data.favorites)
   const play = record(data.playback)
