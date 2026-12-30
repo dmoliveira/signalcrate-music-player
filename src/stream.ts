@@ -8,7 +8,9 @@ export type DriveAudio = {
   resourceKey?: string
 }
 export type StreamFile = File | string | DriveAudio
+export type Transfer = { done: number; total: number; started: number }
 export const idleCache = {
+  transfer: undefined as Transfer | undefined,
   bytes: 0, current: 0, earlier: 0, recent: [] as [string, number][],
   hits: 0, reads: 0, retries: 0, pending: 0, streaming: false
 }
@@ -41,8 +43,8 @@ export class StreamSession {
       return
     }
     if (event.source === this.worker && event.data.action === 'cache') {
-      const { bytes, current = bytes, earlier, recent, hits, reads, retries, pending } = event.data
-      this.report({ bytes, current, earlier: earlier || 0, recent: recent || [], hits: hits || 0,
+      const { transfer, bytes, current = bytes, earlier, recent, hits, reads, retries, pending } = event.data
+      this.report({ transfer, bytes, current, earlier: earlier || 0, recent: recent || [], hits: hits || 0,
         reads: reads || 0, retries: retries || 0, pending: pending || 0, streaming: this.streaming })
     }
   }
@@ -73,6 +75,7 @@ export class StreamSession {
         this.worker = controller
         this.source = source
         this.token = token
+        this.report({ ...idleCache, streaming: true })
         return new URL('./stream/' + token, script).href
       } catch {
         // Some browsers cannot transfer file references to the worker.

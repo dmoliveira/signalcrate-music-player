@@ -1,3 +1,5 @@
+import { rainwave, rainwaveLink, rainwavePage } from './rainwave.ts'
+
 // Online sources are separate from file handles, playlist IDs and launcher URLs.
 // Only an explicit Play, Preview or Open action may contact a host.
 export type OnlineKind = 'radio' | 'audio' | 'site'
@@ -5,10 +7,9 @@ export type Station = { kind: OnlineKind; url: string; name: string }
 export const stationLimit = 200
 export const listLimit = 256 * 1024
 
-// Provider shortcuts always use the service's own player. They are plain
-// links with bundled art. Rendering them cannot trigger a third-party load.
+// Website links stay available separately from the in-player radio shortcut.
 export const webGuides = [
-  { title: 'OC ReMix Radio', label: 'Rainwave', url: 'https://rainwave.cc/ocremix/', slot: 5 },
+  { title: 'Rainwave', label: 'Channel website', url: rainwavePage, slot: 5 },
   { title: 'OC ReMix', label: 'Music library', url: 'https://ocremix.org/', slot: 7 }
 ]
 
@@ -23,6 +24,7 @@ export function droppedLink(data: string) {
   const line = data.split(/\r\n?|\n/).map(row => row.trim()).find(row => row && !row.startsWith('#'))
   const url = line && onlineAddress(line)
   if (!url) return
+  if (rainwaveLink(url)) return { ...rainwave }
   const kind = website(url) ? 'site' : /\.(mp3|wav|flac|m4a|ogg|opus|aac|webm)$/i.test(url.pathname) ? 'audio' : 'radio'
   return makeStation(kind, url.href)
 }
@@ -53,8 +55,9 @@ export function onlineAddress(input: string) {
 export function makeStation(kind: OnlineKind, input: string, title = ''): Station | undefined {
   const url = onlineAddress(input)
   if (!url || !['radio', 'audio', 'site'].includes(kind)) return
-  const name = title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 90) || url.hostname.replace(/^www\./, '')
-  return { kind, name, url: url.href }
+  const preset = kind === 'radio' && rainwaveLink(url) ? rainwave : undefined
+  const name = title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 90) || preset?.name || url.hostname.replace(/^www\./, '')
+  return { kind, name, url: preset?.url ?? url.href }
 }
 
 export function canBookmark(item: Station) {

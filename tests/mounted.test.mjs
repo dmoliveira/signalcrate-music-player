@@ -72,6 +72,10 @@ test('a pending batch releases early blocks and shares later ones with overlappi
   const cache = new AudioCache(8 * blockSize)
   const reader = play(file, cache, 0, 4 * blockSize).body.getReader()
   assert.equal((await reader.read()).value.length, blockSize)
+  const transfer = cache.summary('A').transfer
+  assert.equal(transfer.done, blockSize)
+  assert.equal(transfer.total, 4 * blockSize)
+  assert.equal(cache.summary('B').transfer, undefined)
   const overlapping = play(file, cache, 2 * blockSize, 2 * blockSize + 300).arrayBuffer()
   assert.equal(reads.length, 1)
   finish()
@@ -79,6 +83,7 @@ test('a pending batch releases early blocks and shares later ones with overlappi
   await reader.cancel()
   assert.equal(reads.length, 1)
   assert.equal(cache.summary('A').pending, 0)
+  assert.equal(cache.summary('A').transfer, undefined)
 })
 
 test('a broken range retries from the first unfinished block, without duplication', async t => {

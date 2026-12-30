@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeStation, bookmarks, canBookmark, stationList, nextStation, onlineAddress, website, listLimit, previewStationList,
   droppedLink, stationDraft, webGuides } from '../src/online.ts'
+import { rainwave, rainwavePage, rainwaveOgg, watchRainwave } from '../src/rainwave.ts'
 import { Tuner } from '../src/Tuner.ts'
 import { exportProfile, importProfile } from '../src/backup.ts'
 import { newProfile, restoreProfile } from '../src/model.ts'
@@ -34,11 +35,26 @@ test('dropped addresses and site shortcuts stay editable, with no traffic', t =>
   assert.equal(droppedLink('# selected\r\nhttps://radio.example/live\r\nhttps://ignored.example/').url,station.url)
   assert.equal(droppedLink('https://radio.example/song.webm?access=once').kind,'audio')
   assert.equal(droppedLink('file:///file.mp3'),undefined)
-  for (const guide of webGuides) assert.equal(droppedLink(guide.url).kind,'site')
+  for (const guide of webGuides) assert.equal(makeStation('site', guide.url).kind, 'site')
+  assert.equal(droppedLink('https://ocremix.org/').kind, 'site')
   assert.equal(stationDraft(station.url,station.url.length).preview.stations[0].url,station.url)
   assert.match(stationDraft(station.url,listLimit+1).problem,/256 KiB/)
   assert.match(stationDraft('#EXT-X-STREAM-INF:one\nhttps://media.example/live',150).problem,/HLS/)
   assert.equal(request.mock.callCount(),0)
+})
+test('OC ReMix page, relay, and playlist entries resolve to one public station without a lookup', t => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'))
+  for (const url of [rainwavePage, rainwavePage.slice(0, -1), rainwave.url]) {
+    assert.deepEqual(droppedLink(url), rainwave)
+    assert.deepEqual(makeStation('radio', url), rainwave)
+    assert.equal(makeStation('site', url).url, url)
+  }
+  assert.deepEqual(stationList(rainwavePage + '\n' + rainwave.url).stations, [rainwave])
+  assert.deepEqual(bookmarks([rainwave, makeStation('radio', rainwavePage)]), [rainwave])
+  assert.equal(droppedLink(rainwavePage + '?private=once').kind, 'site')
+  assert.equal(droppedLink('https://rainwave.cc/game/').kind, 'site')
+  assert.equal(droppedLink('https://other.example/ocremix/').url, 'https://other.example/ocremix/')
+  assert.equal(fetch.mock.callCount(), 0)
 })
 test('station bookmarks are unique, private to this browser and absent from portable backups', () => {
   const profile = newProfile('Radio')
@@ -260,4 +276,71 @@ test('finite online tracks support seeking, rate, resume, retry and end without 
   assert.equal(h.tuner.current.position,0)
   assert.equal(h.tuner.current.status,'paused')
   assert.equal(next.src,'')
+})
+
+test('OC ReMix plays the official relay and follows only the current programme until pause', async t => {
+  const h = harness(t)
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options })
+    return Response.json({
+      all_stations_info: { 2: { title: 'Live title', artists: 'Artist', album: 'Album' } },
+      sched_current: { sid: 2, end: 160, songs: [{ title: 'Other candidate' }] }, api_info: { time: 100 }
+    })
+  })
+  h.tune(rainwave)
+  const live = h.instances[0]
+  assert.equal(live.src, rainwave.url)
+  assert.equal(live.crossOrigin, undefined)
+  assert.equal(calls.length, 0)
+  assert.equal(live.playbackRate, 1)
+  live.onplaying()
+  live.onplaying()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, 'https://rainwave.cc/api4/info?sid=2')
+  assert.equal(calls[0].options.credentials, 'omit')
+  assert.equal(h.tuner.current.track.title, 'Live title')
+  assert.equal(h.tuner.current.track.artist, 'Artist')
+  assert.equal(h.tuner.current.item.name, rainwave.name)
+  h.tuner.pause()
+  assert.equal(live.src, '')
+  assert.equal(calls[0].options.signal.aborted, true)
+  h.tuner.toggle()
+  assert.equal(h.instances[1].src, rainwave.url)
+  assert.equal(h.tuner.current.track.title, rainwave.name)
+  h.instances[1].onplaying()
+  h.tune(station)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls[1].options.signal.aborted, true)
+  assert.equal(h.tuner.current.track.title, station.name)
+})
+
+test('OC ReMix tries Ogg once in a compatible browser and retries the MP3 on demand', t => {
+  const h = harness(t)
+  h.tune(rainwave)
+  h.instances[0].canPlayType = () => 'probably'
+  h.instances[0].onerror()
+  assert.equal(h.instances[0].src, '')
+  assert.equal(h.instances[1].src, rainwaveOgg)
+  h.instances[1].onerror()
+  assert.equal(h.tuner.current.status, 'error')
+  assert.equal(h.instances.length, 2)
+  h.tuner.retry()
+  assert.equal(h.instances[2].src, rainwave.url)
+})
+
+test('Rainwave metadata failures retry on a timer and cancellation stops future polls', async t => {
+  const timers = t.mock.timers
+  timers.enable({ apis: ['setTimeout'] })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
+  const titles = []
+  const stop = watchRainwave(item => titles.push(item.title))
+  await new Promise(resolve => setImmediate(resolve))
+  timers.tick(60000)
+  await new Promise(resolve => setImmediate(resolve))
+  stop()
+  timers.tick(180000)
+  assert.equal(fetch.mock.callCount(), 2)
+  assert.deepEqual(titles, [])
 })

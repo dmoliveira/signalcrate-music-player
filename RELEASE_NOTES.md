@@ -1,3 +1,11 @@
+# SignalCrate v0.15.0
+
+- 📻 Press **R** and choose **Play** on **OC ReMix Radio** to listen to Rainwave in SignalCrate. Paste the channel link or use the bookmark button to save the station.
+- 🎵 The player shows Rainwave’s current song and artist when available. Pause disconnects the stream and Return brings back your local track.
+- ⏳ Slow loading shows the file or folder, progress and an estimated time for known work. For live connections, the bar shows elapsed time.
+
+[Radio guide](https://github.com/dmoliveira/signalcrate-music-player/blob/v0.15.0/docs/streaming.md) · [Web player](https://dmoliveira.github.io/signalcrate-music-player/) · [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/releases/download/v0.15.0/SignalCrate-Mac.zip)
+
 # SignalCrate v0.14.0
 
 - ☁️ **Add folder or files → Google Drive** opens music from Drive for desktop or a configured Google web client.

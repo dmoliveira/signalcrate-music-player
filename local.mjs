@@ -52,6 +52,7 @@ async function walk(root, visit, { recursive = true, progress, signal, onSkip } 
       } catch (error) {
         if (directory === root || !onSkip) throw error
         onSkip()
+        progress?.(++completed, directories.length, relative(root, directory))
         return
       }
       signal?.throwIfAborted()
@@ -61,7 +62,7 @@ async function walk(root, visit, { recursive = true, progress, signal, onSkip } 
         if (entry.isDirectory() && recursive) directories.push(path)
         else if (entry.isFile()) visit(path, relative(root, path).split(sep).join('/'))
       }
-      progress?.(++completed)
+      progress?.(++completed, directories.length, relative(root, directories[i] ?? directory))
     }))
   }
 }
@@ -88,7 +89,7 @@ async function scanLibrary(entry, recursive, resume, signal, progress) {
   await walk(root, (path, name) => {
     if (!mime[extname(name).toLowerCase()]?.startsWith('audio/')) return
     found.set(previous.get(path) || randomUUID(), { name, path })
-  }, { recursive, signal, progress: folders => progress(folders, found.size), onSkip: () => { skipped++ } })
+  }, { recursive, signal, progress: (folders, total, next) => progress(folders, found.size, total, next ? folder + '/' + next.split(sep).join('/') : folder), onSkip: () => { skipped++ } })
   signal.throwIfAborted()
   const items = [...found].map(([id, file]) => ({ name: file.name, url: prefix + id }))
   // Keep existing URLs usable during a shallow or incomplete scan.
@@ -200,11 +201,11 @@ async function serve(req, res) {
     const controller = new AbortController()
     res.once('close', () => controller.abort())
     let last = 0
-    function progress(folders, tracks) {
+    function progress(folders, tracks, total, path) {
       if (!streaming || res.destroyed || res.writableNeedDrain || Date.now() - last < 400) return
       last = Date.now()
       if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
-      res.write(JSON.stringify({ folders, tracks }) + '\n')
+      res.write(JSON.stringify({ folders, tracks, total, path }) + '\n')
     }
     // A slow or disconnected volume must not serialize scans of other shares.
     const entry = libraries.get(url.pathname)

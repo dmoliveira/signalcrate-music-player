@@ -76,7 +76,7 @@ async function verify(engine, app, origin) {
     })
     // Silence the test output after SignalCrate's meters, without muting the
     // signal under test or changing system volume.
-    await page.addInitScript(() => {
+    await page.addInitScript(origin => {
       const AudioGraph = window.AudioContext
       window.AudioContext = class extends AudioGraph {
         get destination() {
@@ -90,13 +90,27 @@ async function verify(engine, app, origin) {
       }
       const sound = window.Audio
       window.instances = []
+      window.rainwaveRequests = []
+      const fetch = window.fetch.bind(window)
+      window.fetch = (input, options) => {
+        if (input !== 'https://rainwave.cc/api4/info?sid=2') return fetch(input, options)
+        window.rainwaveRequests.push(input)
+        return Promise.resolve(Response.json({ all_stations_info: { 2: { title: 'Fixture broadcast', artists: 'Test artist' } } }))
+      }
       window.Audio = class extends sound {
+        get src() { return super.src }
+        set src(value) {
+          if (value === 'https://relay.rainwave.cc/ocremix.mp3') {
+            window.rainwaveRequests.push(value)
+            super.src = origin + '/plain'
+          } else super.src = value
+        }
         constructor(...args) {
           super(...args)
           window.instances.push(this)
         }
       }
-    })
+    }, origin)
     const click = (name, area = page) => area.getByRole('button', { name, exact: true }).click()
     const radio = page.getByRole('dialog', { name: 'Radio & streams' })
     const url = page.getByLabel('Stream or website address')
@@ -292,8 +306,14 @@ async function verify(engine, app, origin) {
         await page.locator('.online-message').getByText(/Could not play/).waitFor()
         await click('Retry')
         await page.locator('.online-message').getByText(/Could not play/).waitFor()
+      } else {
+        const meter = page.getByRole('progressbar', { name: 'Connecting' })
+        await meter.waitFor()
+        assert.equal(await meter.getAttribute('aria-valuenow'), null)
+        assert.match(await meter.getAttribute('aria-valuetext'), /elapsed/)
       }
       await click('Return to local music')
+      assert.equal(await page.locator('.load-meter').count(), 0)
       await title('right')
     }
     await click('Radio and streams')
@@ -304,6 +324,31 @@ async function verify(engine, app, origin) {
     await click('Radio and streams')
     assert.equal(await radio.getByRole('button',{name:'Play Native mode'}).count(),0)
     assert.ok(await radio.getByRole('button',{name:'Play Ocean Radio'}).isVisible())
+    step = 'OC ReMix'
+    await page.setViewportSize({ width: 360, height: 760 })
+    await click('Save OC ReMix Radio', radio)
+    await radio.getByRole('button', { name: 'OC ReMix Radio saved' }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.rainwaveRequests), [])
+    assert.equal(await radio.evaluate(el => el.scrollWidth > el.clientWidth), false)
+    await click('Play OC ReMix Radio', radio)
+    await active()
+    await title('Fixture broadcast')
+    assert.ok((await page.locator('.player .source').innerText()).includes('Test artist'))
+    assert.deepEqual(await page.evaluate(() => window.rainwaveRequests), [
+      'https://relay.rainwave.cc/ocremix.mp3', 'https://rainwave.cc/api4/info?sid=2'
+    ])
+    await click('Pause')
+    await click('Return to local music')
+    await title('right')
+    await click('Radio and streams')
+    await url.fill('https://rainwave.cc/ocremix/')
+    assert.equal(await radio.getByRole('button', { name: 'Live radio' }).getAttribute('aria-pressed'), 'true')
+    await click('Play', radio)
+    await active()
+    await title('Fixture broadcast')
+    await click('Return to local music')
+    await title('right')
+    log('OC ReMix shortcut, pasted channel, now playing and radio handoff passed')
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])
     log('Cancellation, retry, reload, no external requests and no page errors passed')

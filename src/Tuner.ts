@@ -1,6 +1,7 @@
 import type { Player } from './audio'
 import type { Profile, Track } from './model'
 import { makeStation, type Station } from './online.ts'
+import { rainwave, rainwaveOgg, watchRainwave } from './rainwave.ts'
 
 export type Broadcast = {
   item: Station; track: Track; direct: boolean; live: boolean
@@ -18,6 +19,7 @@ export class Tuner {
   private audio?: HTMLAudioElement
   private player?: Graph
   private detach?: () => void
+  private stopMetadata?: () => void
   private timeout?: ReturnType<typeof setTimeout>
   private settings: Settings = { muted: true, volume: 0, rate: 1 }
   private report: (session?: Broadcast) => void
@@ -43,11 +45,13 @@ export class Tuner {
       track: { id: crypto.randomUUID(), title: item.name, path: item.name, source: new URL(item.url).host },
       duration: 0, position: 0, buffered: []
     }
-    this.connect(false)
+    this.retry()
   }
 
   private disconnect() {
     clearTimeout(this.timeout)
+    this.stopMetadata?.()
+    this.stopMetadata = undefined
     this.detach?.()
     this.detach = undefined
     const previous = this.audio
@@ -94,13 +98,15 @@ export class Tuner {
     this.patch({ status: 'error', buffered: [], problem: message })
   }
 
-  private connect(direct: boolean) {
+  private connect(direct: boolean, alternate = false) {
     const session = this.current
     const player = this.player
     if (!session || !player) return
     this.disconnect()
+    const ocRemix = session.live && session.item.url === rainwave.url
     this.patch({ status: 'connecting', direct, problem: undefined, buffered: [],
-      position: session.live ? 0 : session.position })
+      position: session.live ? 0 : session.position,
+      track: ocRemix ? { ...session.track, title: session.item.name, artist: undefined, album: undefined } : session.track })
     const audio = new Audio()
     this.audio = audio
     audio.preload = 'none'
@@ -123,6 +129,10 @@ export class Tuner {
         this.connect(true)
         return
       }
+      if (ocRemix && !started && !alternate && audio.canPlayType?.('audio/ogg; codecs="vorbis"')) {
+        this.connect(true, true)
+        return
+      }
       this.failure(started ? 'Stream interrupted. Retry to reconnect.' :
         'Could not play this address. Try a direct audio link or open the website.')
     }
@@ -143,7 +153,7 @@ export class Tuner {
         this.patch({ duration: audio.duration })
       }
     }
-    audio.ontimeupdate = () => {
+    const readBuffer = () => {
       if (this.audio !== audio || audio.ended || !Number.isFinite(audio.currentTime)) return
       const buffered: [number, number][] = []
       if (!this.current?.live) {
@@ -151,8 +161,16 @@ export class Tuner {
       }
       this.patch({ position: audio.currentTime, buffered })
     }
+    audio.ontimeupdate = readBuffer
+    if (!session.live) audio.onprogress = readBuffer
     audio.onplaying = () => {
       if (this.audio !== audio || audio.paused) return
+      if (!started && ocRemix) {
+        this.stopMetadata = watchRainwave(song => {
+          if (this.audio !== audio || !this.current) return
+          this.patch({ track: { ...this.current.track, ...song } })
+        })
+      }
       started = true
       clearTimeout(this.timeout)
       this.patch({ status: 'playing' })
@@ -173,7 +191,7 @@ export class Tuner {
         this.patch({ status: 'paused', position: 0, buffered: [] })
       }
     }
-    audio.src = session.item.url
+    audio.src = alternate ? rainwaveOgg : session.item.url
     this.apply(this.settings)
     void audio.play().catch(error => {
       if (this.audio !== audio) return
@@ -193,9 +211,9 @@ export class Tuner {
   toggle() {
     const session = this.current
     if (!session) return
-    if (session.status === 'error' || (session.status === 'paused' && !this.audio)) {
-      this.connect(session.direct && session.status !== 'error')
-    } else if (session.status === 'paused' && this.audio) {
+    if (session.status === 'error') this.retry()
+    else if (session.status === 'paused' && !this.audio) this.connect(session.direct)
+    else if (session.status === 'paused' && this.audio) {
       const audio = this.audio
       void this.player?.context.resume().catch(() => {})
       this.patch({ status: 'waiting' })
@@ -212,5 +230,5 @@ export class Tuner {
     this.patch({ position })
   }
   get time() { return this.audio?.currentTime ?? this.current?.position ?? 0 }
-  retry() { this.connect(false) }
+  retry() { this.connect(!!this.current?.live && this.current.item.url === rainwave.url) }
 }

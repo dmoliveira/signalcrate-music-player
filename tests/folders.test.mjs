@@ -40,6 +40,19 @@ test('directory selection and Finder drop include all levels by default and resp
   assert.deepEqual((await scan(root)).tracks, (await scanDropped(root)).tracks)
 })
 
+test('progress covers each folder once and cancellation prevents a partial import', async () => {
+  for (const read of [scan, scanDropped]) {
+    const events = []
+    await read(root, true, (...args) => events.push(args))
+    assert.deepEqual(events.at(-1).slice(0, 3), [3, 3, 3])
+    assert.ok(events.some(([, , , path]) => path === 'Music/Collection/Album'))
+    const controller = new AbortController()
+    await assert.rejects(read(root, true, (done, tracks, total) => {
+      if (total === 2) controller.abort()
+    }, controller.signal), { name: 'AbortError' })
+  }
+})
+
 test('dropped folders read every batch without opening audio data', async () => {
   const folder = directory('NAS', Array.from({ length: 231 }, (_, i) => song(i + '.mp3')))
   const result = await scanDropped(folder)

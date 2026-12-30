@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, Cloud, Folder, FolderOpen, HardDrive, Link2, RefreshCw } from 'lucide-react'
-import { trackCount } from './catalog'
+import { folderReading } from './loading'
+import { LoadMeter } from './LoadMeter'
 import { DriveError, driveRoot, getDriveFolder, listDrive, parseFolderLink, scanDrive,
   type DriveItem, type DriveLocation, type DrivePreview, type DriveSession } from './drive'
 import { authorize, clientId, loadIdentity, validClient } from './driveAuth'
@@ -178,7 +179,8 @@ function DriveScan({ session, item, profile, reconnect, save, refresh, back, dis
   session: DriveSession; item?: DriveItem
 }) {
   const [result, setResult] = useState<DrivePreview>()
-  const [progress, setProgress] = useState('Reading folder…')
+  const folder = reconnect?.folder ?? item?.name ?? 'Google Drive'
+  const [progress, setProgress] = useState(() => folderReading(folder))
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const recursive = profile.includeSubfolders
@@ -187,11 +189,11 @@ function DriveScan({ session, item, profile, reconnect, save, refresh, back, dis
     const { signal } = request
     setError('')
     setResult(undefined)
-    setProgress('Reading folder…')
+    setProgress(folderReading(folder))
     async function load() {
       const root = await getDriveFolder(session, item ?? reconnect ?? home, signal)
       const source = await scanDrive(session, root, reconnect ?? driveRoot(profile, root), recursive, signal,
-        (n, count) => { if (!signal.aborted) setProgress(n + ' folders · ' + trackCount(count)) })
+        (n, count, total, path) => { if (!signal.aborted) setProgress(folderReading(folder, n, count, total, path)) })
       if (signal.aborted) return
       if (reconnect && source.tracks.length) refresh(source)
       else setResult(source)
@@ -206,9 +208,9 @@ function DriveScan({ session, item, profile, reconnect, save, refresh, back, dis
   const retry = () => setAttempt(n => n + 1)
   if (result?.tracks.length) return <PlaylistBuilder profile={profile} source={result} save={save} back={back} refresh={retry} />
   return <div className="folder-loader">
-    <Cloud /><strong>{reconnect?.folder ?? item?.name}</strong>
-    <p role={error ? 'alert' : 'status'}>{error || (result ? recursive ? 'No playable audio found in this folder.' :
-      'No tracks at the top level. Enable Include subfolders to scan inside.' : progress)}</p>
+    <Cloud /><strong>{folder}</strong>
+    {error || result ? <p role={error ? 'alert' : 'status'}>{error || (recursive ? 'No playable audio found in this folder.' :
+      'No tracks at the top level. Enable Include subfolders to scan inside.')}</p> : <LoadMeter task={progress} />}
     {result && subfolders}
     <div>
       <button className="outline" onClick={back}>{result || error ? 'Back' : 'Cancel scan'}</button>

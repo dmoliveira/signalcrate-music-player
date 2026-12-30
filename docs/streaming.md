@@ -10,7 +10,13 @@ Press **R** or choose **Radio**. The player keeps online listening separate from
 | A radio directory ending in `.m3u` or `.pls` | Live radio → Preview | Review the links and choose an entry. Its address and name appear in the form. Save or Play is a separate step. |
 | A local M3U, M3U8 or PLS radio directory | Open M3U or PLS | Choose a text file and review its entries. For a playlist of files on your computer, use the playlist menu instead. |
 
-For example, the two **Listen on the web** shortcuts open [Rainwave’s OC ReMix channel](https://rainwave.cc/ocremix/) and [the OC ReMix library](https://ocremix.org/). These are links to the sites’ own players. A page link alone gives SignalCrate no access to its audio.
+## OC ReMix Radio
+
+Press **R** and choose **Play** on OC ReMix Radio. You can also paste or drop the [Rainwave channel link](https://rainwave.cc/ocremix/) and choose **Play**. Use the bookmark button to keep the station in your profile. **Website** opens the channel page in a new tab.
+
+SignalCrate uses Rainwave's [public station directory](https://rainwave.cc/api4/stations) and [station 2 playlist](https://rainwave.cc/tune_in/2.mp3.m3u) for the HTTPS MP3 relay. If playback fails to start, browsers with Vorbis support can try the Ogg relay once. Direct playback offers volume and transport controls. The equalizer and meters require access to the audio signal.
+
+During playback, SignalCrate reads the current song and artist from the [Rainwave API](https://rainwave.cc/api4/). The displayed song may change before the browser's buffered audio catches up. Pause and Return stop these requests. The station still plays if metadata is unavailable.
 
 ## Switching and saving
 
@@ -24,7 +30,7 @@ For example, the two **Listen on the web** shortcuts open [Rainwave’s OC ReMix
 
 A direct link must return audio the browser supports. An HTML player page, login challenge or unsupported codec can look like a broken stream. Choose **Website** to open the publisher’s own player. Use only recordings and services you have permission to access.
 
-The first connection requests [cross-origin media access](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/crossorigin) for the equalizer, effects and visualizers. If it fails to start, the tuner can try an ordinary media element once. **Direct playback** keeps transport and volume controls available, subject to browser support. Effects and level meters stay off because the browser has not exposed the signal. If the host sends an unsupported stream, use its website.
+For other stations, the first connection requests [cross-origin media access](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/crossorigin) for the equalizer, effects and visualizers. If it fails to start, the tuner can try an ordinary media element once. **Direct playback** keeps transport and volume controls available, subject to browser support. Effects and level meters stay off because the browser has not exposed the signal. If the host sends an unsupported stream, use its website.
 
 The browser manages online buffering. The playback cache and its size limit apply to files and mounted folders. Online audio never enters that cache, the Mac launcher or a SignalCrate proxy.
 

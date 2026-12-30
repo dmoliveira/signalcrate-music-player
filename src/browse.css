@@ -1,10 +1,8 @@
 /* Library entry points, including compact decks and the mounted folder progress indicator. */
 footer .cache-link { margin-left: auto }
 footer .browse-button { color: var(--accent); font-weight: 750; padding-inline: 12px; border: 1px solid var(--line); border-radius: 20px }
-footer .scan-status { margin-left: auto }
 .last-scan { font-size: 13px; color: var(--muted) }
 .deck:is(.compact,.single) footer { flex-wrap: wrap; gap: 0 }
-.deck:is(.compact,.single) footer .scan-status { order: 1; width: 100%; justify-content: center }
 .deck:is(.compact,.single) footer .connected { max-width: 80px }
 .deck:is(.compact,.single) footer button:has(.connected) .source-text { display: none }
 .bulk .mix-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1 }

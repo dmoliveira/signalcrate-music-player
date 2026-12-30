@@ -39,7 +39,8 @@ Choose **Radio** or press **R**. You can start with an empty library. Drop a lin
 
 - **Live radio** joins a direct HTTPS broadcast. Pause closes the stream and Play rejoins live. Previous and Next switch between saved audio sources.
 - **Audio file** opens a direct recording. Seek when the host and format support it.
-- **Website** opens a site in a new tab. Try the shortcuts for [Rainwave’s OC ReMix channel](https://rainwave.cc/ocremix/) and [OC ReMix](https://ocremix.org/). The site runs its own player.
+- **OC ReMix Radio** plays Rainwave’s live channel in SignalCrate. Choose **Play** on the featured station or paste [the channel link](https://rainwave.cc/ocremix/). The bookmark button saves it to your profile.
+- **Website** opens a site in a new tab. The Rainwave and OC ReMix shortcuts open their respective sites.
 - **Preview** reads an M3U or PLS address. You can also choose **Open M3U or PLS** to read a local station list. Review an entry before choosing Play or Save. A preview never starts a station.
 
 Use the stop button beside the clock to return to your paused file and queue. The player uses EQ, effects and meters when the host grants audio processing access. **Direct playback** means the browser is handling the audio without those effects. The browser manages online buffering separately from the local cache.
@@ -178,6 +179,10 @@ Use the [Mac launcher](https://github.com/dmoliveira/signalcrate-music-player/re
 The first scan reads up to four folders at a time and shows progress in the player. Select **Cancel scan** to stop. Tracks from the initial top-level preview can still play. Reopening the player can reuse a complete index of filenames and stream addresses for up to two minutes if the top folder’s modification time is unchanged. For changes deep inside the share, use **Refresh** in **Music sources** to scan immediately. Stopping the launcher releases the index. The launcher loads its small interface bundle into memory once at startup. If a mounted share stalls later, the player and Radio can still open. The folder must be mounted when you start the launcher. Restart it to pick up a new version.
 
 The launcher listens on `127.0.0.1:4187` and serves audio only from folders you select. Use **New playlist** before **Add folder or files** to collect a new share in its own list. The Mac launcher opens a native folder chooser. Select the folder itself, even if individual songs appear gray. Keep each mounted folder name unique. Extra folders reconnect on reload while the launcher runs. Choose them again after a restart. Use **Manage** to switch, rename, duplicate, sort, export or delete playlists. It streams the files using byte ranges. The public page opens a separate local tab for playback.
+
+## Loading progress
+
+Slow reads show the current file or folder. A folder scan counts completed folders against those discovered so far. The total can grow as new subfolders appear. For a network read, the percentage and time estimate refer to the current audio block. A browser-managed file can show how much audio is buffered. Live radio and requests with unknown totals show elapsed time.
 
 ## 🗃️ Playback cache
 

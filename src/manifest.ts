@@ -2,7 +2,7 @@ type Manifest = {
   folder: string; items: { name: string; url: string }[]; skipped: number
   scannedAt?: number; reused?: boolean
 }
-export type Progress = (folders: number, tracks: number) => void
+export type Progress = (folders: number, tracks: number, total?: number, path?: string) => void
 
 export async function readManifest(response: Response, progress: Progress): Promise<Manifest> {
   if (!response.body || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
@@ -21,7 +21,12 @@ export async function readManifest(response: Response, progress: Progress): Prom
         const item = JSON.parse(line)
         if (Array.isArray(item.items)) return item
         if (!Number.isSafeInteger(item.folders) || !Number.isSafeInteger(item.tracks)) throw new Error('Invalid scan progress')
-        progress(item.folders, item.tracks)
+        if (item.total === undefined) progress(item.folders, item.tracks)
+        else {
+          if (!Number.isSafeInteger(item.total) || item.total < item.folders || item.folders < 0 || item.tracks < 0 ||
+              typeof item.path !== 'string') throw new Error('Invalid scan progress')
+          progress(item.folders, item.tracks, item.total, item.path)
+        }
       }
     }
   } finally {

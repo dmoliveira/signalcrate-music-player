@@ -84,7 +84,6 @@ main[data-motion="true"] .track-top strong:hover span[data-overflow] {
   overflow: visible; animation: show-title var(--travel-time) ease-in-out infinite alternate;
 }
 main[data-motion="true"] .art:hover .jacket { transform: scale(1.035) }
-main[data-motion="true"] .scan-status i { animation: spin .85s linear infinite }
 main[data-motion="true"] .connected i { animation: connect .5s ease-out }
 main[data-motion="true"] .tape.idle { animation: float 4.5s ease-in-out infinite }
 main[data-motion="true"] .tape.paused { animation: settle .35s ease-out }

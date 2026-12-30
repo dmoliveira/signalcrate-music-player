@@ -46,7 +46,9 @@ const app = await preview({
           const files = q.includes('root') ? [root] : q.includes('records') ? [folder('two', 'Disc 2'), file('a', 'Top.wav')]
             : q.includes('two') ? [file('b', 'Inside.wav')] : []
           res.setHeader('Content-Type', 'application/json')
-          return res.end(JSON.stringify(url.pathname.endsWith('/records') ? root : { files }))
+          const json = JSON.stringify(url.pathname.endsWith('/records') ? root : { files })
+          if (q.includes('two') && !q.includes('mimeType')) return setTimeout(() => res.end(json), 1500)
+          return res.end(json)
         }
         if (!req.url.startsWith('/drive/v3/files/')) return next()
         const range = /^bytes=([0-9]+)-([0-9]+)$/.exec(req.headers.range)
@@ -54,7 +56,10 @@ const app = await preview({
         const start = Number(range[1]), end = Number(range[2])
         reads.push([start, end])
         res.writeHead(206, { 'Content-Type': 'audio/wav', 'Content-Range': 'bytes ' + start + '-' + end + '/' + wav.length })
-        res.end(wav.subarray(start, end + 1))
+        if (start === 0 && end > 32768) {
+          res.write(wav.subarray(0, 32768))
+          setTimeout(() => res.end(wav.subarray(32768, end + 1)), 1600)
+        } else res.end(wav.subarray(start, end + 1))
       })
     }
   }]
@@ -120,6 +125,10 @@ async function verify(engine, origin) {
     await click('Open', popup)
     await popup.locator('.builder-path strong').filter({ hasText: 'Records' }).waitFor()
     await click('Explore this folder')
+    const scan = popup.getByRole('progressbar', { name: 'Scanning folders' })
+    await scan.waitFor()
+    await page.waitForFunction(() => document.querySelector('.load-track')?.getAttribute('aria-valuenow') === '50')
+    assert.match(await scan.getAttribute('aria-valuetext'), /Disc 2.*1 of 2 folders/)
     await click('Browse folders')
     await click(/^Disc 2 /)
     await click('New playlist', popup)
@@ -129,7 +138,18 @@ async function verify(engine, origin) {
     await page.locator('.row-label').first().waitFor()
     step = 'play'
     await page.locator('.row-label').first().click()
+    const block = page.getByRole('progressbar', { name: 'Reading audio' })
+    await block.waitFor()
+    // Different media engines request different initial ranges.
+    const [start, end] = reads[0]
+    assert.equal(start, 0)
+    const total = end + 1
+    const expected = Math.floor(32768 / total * 100)
+    assert.equal(Number(await block.getAttribute('aria-valuenow')), expected)
+    assert.ok((await block.getAttribute('aria-valuetext')).includes('Inside.wav · 32 KiB / ' + total / 1024 + ' KiB'))
+    assert.equal(await block.evaluate(el => el.closest('.load-meter').scrollWidth > el.closest('.load-meter').clientWidth), false)
     await page.waitForFunction(() => window.audios.some(a => a.currentTime > .1 || a.error))
+    await block.waitFor({ state: 'hidden' })
     assert.ok(await page.evaluate(() => window.audios.some(a => a.currentTime > .1)), 'Playback failed')
     assert.ok(reads.length > 0)
     assert.ok(reads.every(([a, b]) => b - a < 1024 * 1024))
@@ -151,7 +171,7 @@ async function verify(engine, origin) {
     assert.equal(await page.locator('.playlist .tabs span').first().innerText(), '1')
     assert.equal(await page.locator('.playlist .tabs span').last().innerText(), '2')
     assert.deepEqual(errors, [])
-    console.log(engine.name(), 'Drive folder selection, range playback, disconnect and reload passed')
+    console.log(engine.name(), 'Drive scan and byte progress, range playback, disconnect and reload passed')
     step = 'Drive for desktop'
     const desktop = await browser.newPage()
     await desktop.addInitScript(() => { window.showDirectoryPicker = undefined })

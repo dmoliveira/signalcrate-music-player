@@ -72,6 +72,9 @@ test('scan progress and UTF-8 folder names survive arbitrary network boundaries'
   const stream = progressResponse('{"folders":1,"tracks":0}\n{"folders":2,"tracks":1}\n' + JSON.stringify(manifest) + '\n')
   assert.deepEqual(await readManifest(stream, (...counts) => log.push(counts)), manifest)
   assert.deepEqual(log, [[1, 0], [2, 1]])
+  const extended = progressResponse('{"folders":1,"tracks":4,"total":3,"path":"Music/日本"}\n' + JSON.stringify(manifest) + '\n')
+  await readManifest(extended, (...counts) => log.push(counts))
+  assert.deepEqual(log.at(-1), [1, 4, 3, 'Music/日本'])
   const cached = { ...manifest, reused: true }
   assert.deepEqual(await readManifest(Response.json(cached), () => assert.fail()), cached)
 })

@@ -283,12 +283,11 @@ li > button[aria-pressed=true], li > button:hover { color: var(--accent) }
 .track-actions svg { width: 16px }
 footer { justify-content: space-between; font-size: 13px }
 footer button { font-size: 13px; font-weight: 560 }
-.connected, .scan-status {
+.connected {
   display: inline-flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; font-weight: 600;
 }
 .connected { margin-left: 7px; max-width: 190px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .connected i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0 }
-.scan-status i { height: 13px; width: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50% }
 .picker-hint { font-size: 12px; margin: 8px 0 }
 .stop-launcher { margin-left: auto; color: var(--muted); font-size: 13px }
 .launcher-card { margin-top: 16px; border-radius: 12px; padding: 14px; background: var(--inset) }
@@ -373,7 +372,6 @@ dd { margin: 0; overflow-wrap: anywhere }
   .band small, .panel-title > svg { display: none }
   footer { flex-wrap: wrap; gap: 0 }
   .connected { max-width: 85px; margin-left: 1px }
-  .scan-status { width: 100%; justify-content: center; order: 1; margin-top: 5px }
   .adjust { flex-direction: column-reverse }
   .band output { font-size: 11px }
   .band input { height: 85px }

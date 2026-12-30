@@ -57,8 +57,9 @@ export class AudioCache {
         retained.set(item.track, bytes + item.data.byteLength)
       }
     }
+    const transfer = [...this.jobs].find(job => job.track === track && job.transfer)?.transfer
     return {
-      bytes: this.bytes, current, earlier: retained.size, recent: [...retained].slice(-4).reverse(),
+      transfer, bytes: this.bytes, current, earlier: retained.size, recent: [...retained].slice(-4).reverse(),
       hits: this.hits, reads: this.reads, retries: this.retries, pending: this.jobs.size
     }
   }
@@ -111,6 +112,8 @@ export class AudioCache {
       }
       slot = job.slots.get(start)
       this.reads++
+      job.track = track
+      job.transfer = { done: 0, total: stop - start, started: Date.now() }
       this.jobs.add(job)
       this.changed(this.bytes)
       void this.fill(job, file, start, stop, id, track)
@@ -136,8 +139,13 @@ export class AudioCache {
       slot.done({ data })
     }
     try {
-      if (file.readRange) await file.readRange(start, end, blockSize, job.controller.signal, deliver)
-      else deliver(start, new Uint8Array(await file.slice(start, end).arrayBuffer()))
+      if (file.readRange) {
+        await file.readRange(start, end, blockSize, job.controller.signal, deliver, bytes => {
+          if (!this.jobs.has(job) || job.controller.signal.aborted) return
+          job.transfer.done = bytes
+          this.changed(this.bytes)
+        })
+      } else deliver(start, new Uint8Array(await file.slice(start, end).arrayBuffer()))
       this.release(job, new Error('Incomplete audio read'))
     } catch (error) {
       this.release(job, error)

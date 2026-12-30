@@ -80,7 +80,7 @@ function rangedAudio(url, { size, type, revision }, headers, { signal, retrying,
   let driveTag
   // Stream one contiguous request into independent blocks. A retry starts at the
   // first unfinished block, so a slow network never delays a block already received.
-  async function readRange(start, end, blockSize, abort, deliver) {
+  async function readRange(start, end, blockSize, abort, deliver, reading) {
     let offset = start
     await retry(timeout => {
       const range = offset + '-' + (end - 1)
@@ -105,6 +105,7 @@ function rangedAudio(url, { size, type, revision }, headers, { signal, retrying,
             if (done) throw new Error('Incomplete audio read')
             progress()
             if (value.byteLength > end - offset - used) throw new InvalidSource('Invalid audio range')
+            reading?.(offset - start + used + value.byteLength)
             for (let i = 0; i < value.byteLength;) {
               const n = Math.min(block.length - used, value.byteLength - i)
               block.set(value.subarray(i, i + n), used)

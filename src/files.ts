@@ -1,3 +1,4 @@
+import type { Progress } from './manifest.ts'
 import type { Track } from './model'
 
 export type Folder = FileSystemDirectoryHandle & {
@@ -31,19 +32,26 @@ export function collect(files: File[], folder?: string, recursive = true) {
   return folder ? music.sort((a, b) => byPath(a.track, b.track)) : music
 }
 
-export async function scan(root: Folder, recursive = true) {
+export async function scan(root: Folder, recursive = true, progress?: Progress, signal?: AbortSignal) {
   const tracks: Track[] = []
   let skipped = 0
   const handles = new Map<string, FileSystemFileHandle>()
+  let folders = 0, total = 1
   async function walk(dir: Folder, relative: string) {
+    signal?.throwIfAborted()
+    progress?.(folders, tracks.length, total, relative.slice(0, -1))
     for await (const item of dir.values()) {
+      signal?.throwIfAborted()
       if (item.name.startsWith('.') || item.name === '$RECYCLE.BIN') continue
       const path = relative + item.name
       if (item.kind === 'directory') {
         if (recursive) {
+          total++
           try {
             await walk(item as Folder, path + '/')
           } catch {
+            signal?.throwIfAborted()
+            folders++
             // A dead share or unreadable subdirectory must not erase existing tracks.
             skipped++
           }
@@ -54,31 +62,40 @@ export async function scan(root: Folder, recursive = true) {
         handles.set(track.id, item as FileSystemFileHandle)
       }
     }
+    progress?.(++folders, tracks.length, total, relative.slice(0, -1))
   }
   await walk(root, root.name + '/')
+  signal?.throwIfAborted()
   tracks.sort(byPath)
   return { tracks, handles, skipped }
 }
 
 // A dropped Finder folder can be readable even when a browser's folder picker is disabled.
 // Only request file references. Reading the audio is deferred until playback.
-export async function scanDropped(root: FileSystemDirectoryEntry, recursive = true) {
+export async function scanDropped(root: FileSystemDirectoryEntry, recursive = true, progress?: Progress, signal?: AbortSignal) {
   const tracks: Track[] = []
   let skipped = 0
   const handles = new Map<string, File>()
+  let folders = 0, total = 1
   async function walk(dir: FileSystemDirectoryEntry, relative: string) {
+    signal?.throwIfAborted()
+    progress?.(folders, tracks.length, total, relative.slice(0, -1))
     const reader = dir.createReader()
     // Some browsers return only 100 entries per call.
     while (true) {
       const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
       if (!batch.length) break
       for (const item of batch) {
+        signal?.throwIfAborted()
         if (item.name.startsWith('.') || item.name === '$RECYCLE.BIN') continue
         const path = relative + item.name
         if (item.isDirectory && recursive) {
+          total++
           try {
             await walk(item as FileSystemDirectoryEntry, path + '/')
           } catch {
+            signal?.throwIfAborted()
+            folders++
             skipped++
           }
         } else if (item.isFile && supported.test(item.name)) {
@@ -93,8 +110,10 @@ export async function scanDropped(root: FileSystemDirectoryEntry, recursive = tr
         }
       }
     }
+    progress?.(++folders, tracks.length, total, relative.slice(0, -1))
   }
   await walk(root, root.name + '/')
+  signal?.throwIfAborted()
   tracks.sort(byPath)
   return { tracks, handles, skipped }
 }

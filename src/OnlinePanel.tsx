@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Bookmark, Check, CircleStop, ExternalLink, FileMusic, Globe, Pencil,
   Play, Radio, RadioTower, Trash2, X } from 'lucide-react'
+import { rainwave, rainwaveLink } from './rainwave'
 import { bookmarks, canBookmark, listLimit, makeStation, onlineAddress, previewStationList, stationLimit,
   stationList, stationListURL, webGuides, website, type OnlineDraft,
   type Station, type OnlineKind } from './online'
@@ -38,6 +39,8 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
   const list = url && kind !== 'site' && stationListURL(url)
   const item = makeStation(kind, input, name)
   const saved = profile.stations.find(s => s.url === item?.url)
+  const savedRadio = profile.stations.some(s => s.url === rainwave.url && s.kind === 'radio')
+  const currentRadio = active?.item.url === rainwave.url && active.live
   const unchanged = saved && saved.kind === item?.kind && saved.name === item.name
   const moved = editing && editing !== item?.url
   const limit = !saved && !editing && profile.stations.length >= stationLimit
@@ -94,10 +97,22 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
   }
   const visible = profile.stations.filter(s => (s.name + ' ' + s.url).toLowerCase().includes(filter.trim().toLowerCase()))
   return <div className="online-panel">
+    {!currentRadio && <div className="rainwave-card">
+      <Jacket slot={5} />
+      <div><small><RadioTower />Rainwave · Live</small><strong>{rainwave.name}</strong></div>
+      <button aria-label={savedRadio ? 'OC ReMix Radio saved' : 'Save OC ReMix Radio'}
+        data-tip={savedRadio ? 'Saved in this profile' : 'Save station'} disabled={savedRadio || profile.stations.length >= stationLimit}
+        onClick={() => update(p => ({ ...p, stations: bookmarks([rainwave, ...p.stations]) }))}>
+        {savedRadio ? <Check /> : <Bookmark />}
+      </button>
+      <button className="accent" aria-label="Play OC ReMix Radio" onClick={() => play(rainwave)}><Play fill="currentColor" />Play</button>
+    </div>}
     {active && <div className="active-channel">
       <Radio /><div><strong>{active.item.name}</strong><small>{
-        active.problem || (active.status === 'paused' ? 'Paused' : active.direct
-          ? 'Direct playback · EQ and meters unavailable' : active.status === 'playing' ? 'Connected · Effects available' : 'Connecting…')
+        active.problem || (active.status === 'paused' ? 'Paused' : active.status === 'waiting' ? 'Buffering…'
+          : active.status === 'connecting' ? 'Connecting…' : currentRadio && active.track.title !== active.item.name
+          ? active.track.title + (active.track.artist ? ' · ' + active.track.artist : '')
+          : active.direct ? 'Direct playback · EQ and meters unavailable' : 'Connected · Effects available')
       }</small></div>
       <button className="outline" onClick={stop}><CircleStop />Return</button>
     </div>}
@@ -130,7 +145,8 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
             setPreview(undefined)
             if (!editing && (input === active?.item.url || !address)) setName('')
             const target = onlineAddress(address)
-            if (target && website(target)) setKind('site')
+            if (target && rainwaveLink(target)) setKind('radio')
+            else if (target && website(target)) setKind('site')
             else if (target && stationListURL(target)) setKind('radio')
           }} />
         {!!(input || name || editing) && <button type="button" aria-label="Clear address" onClick={() => edit()}><X /></button>}
@@ -163,6 +179,7 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
     <p role="status" className={warning ? 'link-hint warning' : 'link-hint'}>{warning || feedback ||
       (fetching ? 'Reading station list…'
         : list ? 'Preview reads only this list (up to 256 KiB). It won’t connect to the stations.'
+        : item?.url === rainwave.url && kind === 'radio' ? 'OC ReMix Radio · Play the live Rainwave broadcast here.'
         : kind === 'site' ? 'Open sites with their own player in a new tab. Bookmarks stay on this device.'
         : kind === 'audio' ? 'Use a direct audio link you have permission to play. Seeking depends on the host.'
         : 'Paste a station or M3U / PLS link. Pause disconnects and Play rejoins live.')}</p>
@@ -189,7 +206,7 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
           {preview ? <button onClick={() => edit(s)}>{title}</button>
             : s.kind === 'site'
               ? <a href={s.url} rel="noreferrer" target="_blank" aria-label={'Open ' + s.name}>{title}<ArrowUpRight /></a>
-              : <button aria-label={'Play ' + s.name} onClick={() => play(s)}>{title}<Play fill="currentColor" /></button>}
+              : <button aria-label={(s.url === rainwave.url && !currentRadio ? 'Play saved ' : 'Play ') + s.name} onClick={() => play(s)}>{title}<Play fill="currentColor" /></button>}
           {!preview && (remove === s.url ? <>
             <button className="danger" aria-label={'Confirm removal of ' + s.name} onClick={() => {
               update(p => ({ ...p, stations: p.stations.filter(x => x.url !== s.url) }))
@@ -208,7 +225,7 @@ export function OnlinePanel({ profile, update, active, play, stop, draft }: {
       {!preview && !visible.length && <p className="link-hint">{profile.stations.length ? 'No matching saved links.' :
         'Save a station, track or website to find it here.'}</p>}
     </div>
-    <h3>Listen on the web</h3>
+    <h3>Websites</h3>
     <div className="radio-guides">
       {webGuides.map(guide => <a key={guide.url} href={guide.url} target="_blank" rel="noreferrer">
         <Jacket slot={guide.slot} /><strong>{guide.title}</strong><span>{guide.label} <ArrowUpRight /></span>

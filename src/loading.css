@@ -1,0 +1,39 @@
+.load-meter {
+  display: grid; gap: 8px; min-width: 0; width: 100%; padding: 12px 15px; text-align: left;
+  background: linear-gradient(110deg, color-mix(in srgb,var(--accent) 7%,var(--surface)),var(--surface));
+  border: 1px solid var(--line); border-radius: 15px; color: var(--text); font-size: 13px;
+}
+.load-meter > div, .load-name { display: flex; gap: 8px; align-items: center; min-width: 0 }
+.load-meter > div:first-child > svg { width: 17px; height: 17px; color: var(--accent); flex: none }
+.load-name { flex: 1; gap: 6px }
+.load-name strong { font-weight: 760; flex: none }
+.load-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted) }
+.load-meter b { font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums }
+.load-meter button { min-height: 26px; padding: 4px 7px; font-size: 12px }
+.load-meter button svg { width: 15px; height: 15px }
+.load-meter .load-track { height: 6px; background: var(--inset); border-radius: 9px; overflow: hidden }
+.load-track i {
+  height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb,var(--accent) 65%,var(--text)),var(--accent));
+}
+.load-track:not([aria-valuenow]) i { width: 28%; opacity: .8 }
+.load-detail { color: var(--muted); font-size: 12px; justify-content: space-between; font-variant-numeric: tabular-nums }
+.load-detail time { flex: none; text-align: right }
+.load-detail span { min-width: 0; overflow-wrap: anywhere }
+main[data-motion=true] .load-meter { animation: source-in .2s ease-out }
+main[data-motion=true] .load-meter > div:first-child > svg { animation: spin 1s linear infinite }
+main[data-motion=true] .load-track i { transition: width .25s ease-out }
+main[data-motion=true] .load-track:not([aria-valuenow]) i { animation: loading-sweep 1.5s ease-in-out infinite alternate }
+@keyframes loading-sweep { from { transform: translateX(-65%) } to { transform: translateX(320%) } }
+main[data-motion=false] .load-track:not([aria-valuenow]) i { width: 100%; opacity: .35 }
+.folder-loader .load-meter { margin-top: 6px }
+dialog .load-meter { margin-block: 10px }
+@media (max-width: 520px) {
+  .load-meter { padding: 10px; gap: 7px; font-size: 12px }
+  .load-name { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px }
+  .load-detail { font-size: 11px }
+  .load-meter button { padding-inline: 6px }
+}
+@media (max-width: 719px) {
+  .deck:has(.console > .load-meter) .eq { grid-row: auto }
+  .console > .load-meter { grid-column: 1 / -1 }
+}

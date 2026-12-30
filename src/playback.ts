@@ -4,6 +4,7 @@ import { Tuner, type Broadcast } from './Tuner'
 import { nextStation, type Station } from './online'
 import { playOnce } from './jump'
 import { idleCache, type StreamFile } from './stream'
+import { bufferedReading, readSize, type Reading } from './loading'
 import { readTags } from './metadata'
 import { nextTrack, previousTrack, selectTrack, jumpToQueued } from './queue'
 import { savePosition } from './storage'
@@ -35,6 +36,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   const [buffered, setBuffered] = useState<[number, number][]>([])
   const [region, setRegion] = useState<Region>()
   const [slow, setSlow] = useState(false)
+  const [opening, setOpening] = useState<{ item: Track; plan: Profile; at: number }>()
   const [position, setPosition] = useState(profile.position)
   const [playing, setPlaying] = useState(false)
   const [buffering, setBuffering] = useState(false)
@@ -69,10 +71,10 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
 
   useEffect(() => {
     setSlow(false)
-    if (!buffering) return
+    if (!buffering && !opening) return
     const timer = window.setTimeout(() => setSlow(true), 3500)
     return () => window.clearTimeout(timer)
-  }, [buffering, track?.id])
+  }, [buffering, track?.id, opening])
   useEffect(() => {
     if (!sleepUntil) return
     const countdown = () => {
@@ -100,6 +102,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   function release() {
     tuner.close()
     intent.current++
+    setOpening(undefined)
     tags.current?.abort()
     active.current = undefined
     advancing.current = false
@@ -263,11 +266,13 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
       return
     }
     const ticket = ++intent.current
+    setOpening({ item, plan, at })
     try {
       const player = prepare()
       void player.context.resume()
       const data = typeof source !== 'string' && 'getFile' in source ? await source.getFile() : source
       if (ticket !== intent.current) return
+      setOpening(undefined)
       tuner.close()
       tags.current?.abort()
       const controller = new AbortController()
@@ -299,7 +304,9 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
         }
       }).catch(() => {})
     } catch (err) {
-      if (ticket !== intent.current || (err instanceof DOMException && err.name === 'AbortError')) return
+      if (ticket !== intent.current) return
+      setOpening(undefined)
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setBuffering(false)
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         notify('Press Play to allow audio in this browser.')
@@ -346,6 +353,7 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     // A folder handle may still be awaiting permission or I/O. Supersede
     // that request even when changing stations within the tuner.
     intent.current++
+    setOpening(undefined)
     if (!tuner.current) {
       const at = active.current === track?.id && player.audio.src ? player.audio.currentTime : position
       rememberPosition()
@@ -363,6 +371,11 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     tuner.tune(player, profile, station)
   }
   async function playPause() {
+    if (opening) {
+      intent.current++
+      setOpening(undefined)
+      return
+    }
     if (tuner.current) return tuner.toggle()
     const player = engine.current
     if (player?.audio.src && active.current === profile.current && !player.audio.error) {
@@ -402,6 +415,20 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
   }
 
   const visible = online?.track ?? track
+  const loadingOnline = online && (online.status === 'connecting' || online.status === 'waiting')
+  let loading: Reading | undefined
+  if (opening) loading = { label: 'Opening file', item: opening.item.path }
+  else if (loadingOnline) {
+    loading = online.live ? { label: online.status === 'connecting' ? 'Connecting' : 'Buffering', item: online.item.name }
+      : bufferedReading(online.item.name, online.buffered, online.duration)
+  }
+  else if (!online && buffering && track) {
+    const transfer = cache.transfer
+    loading = transfer ? {
+      label: 'Reading audio', item: track.path, ...transfer,
+      detail: readSize(transfer.done) + ' / ' + readSize(transfer.total) + ' · Audio block'
+    } : bufferedReading(track.path, buffered, duration)
+  }
   const elapsed = online?.position ?? position
   const running = online ? online.status !== 'paused' && online.status !== 'error' : playing
   const controls = useRef({ playPause, step, seek, position: elapsed, running })
@@ -446,11 +473,11 @@ export function usePlayback({ profile, update, sources, unavailable, notify }: O
     localPosition: position, playing: running, cover: online ? undefined : cover,
     peaks: online ? [] : peaks, buffered: online?.buffered ?? buffered, engine, cache,
     buffering: online ? online.status === 'connecting' || online.status === 'waiting' : buffering,
-    slow: !online && slow,
+    loading, slow: !online && slow,
     online, tune, jump,
     leaveOnline: () => { intent.current++; tuner.close() },
     stationStep: online && nextStation(profile.stations, online.item, 1),
-    retry: () => tuner.current ? tuner.retry() : start(profile, position),
+    retry: () => tuner.current ? tuner.retry() : opening ? start(opening.plan, opening.at, opening.item) : start(profile, position),
     seek, play, playPause, playImported, step, rememberPosition, release, region, mark, regionKey,
     tap(finish: Profile['finish']) {
       if (profile.muted || !profile.volume) return

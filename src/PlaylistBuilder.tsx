@@ -5,6 +5,8 @@ import { connectLauncher, readMountedFolder } from './launcher'
 import { type Profile, type Track } from './model'
 import { Picker } from './Controls'
 import { Jacket } from './Jacket'
+import { LoadMeter } from './LoadMeter'
+import { folderReading } from './loading'
 
 export type Preview = Awaited<ReturnType<typeof readMountedFolder>> & { library: string }
 type DrivePreview = import('./drive').DrivePreview
@@ -18,7 +20,7 @@ type BuildProps<T = Preview> = {
 // The preview owns its request. Leaving it cannot attach a folder or change a playlist.
 export function MountedPreview({ folder, ...props }: BuildProps & { folder: string }) {
   const [attempt, retry] = useState(0)
-  const [progress, report] = useState('Connecting…')
+  const [progress, report] = useState(() => folderReading(folder))
   const [failed, fail] = useState(false)
   const [source, show] = useState<Preview>()
   const recursive = props.profile.includeSubfolders
@@ -29,8 +31,8 @@ export function MountedPreview({ folder, ...props }: BuildProps & { folder: stri
       const { library, folders, libraries } = await connectLauncher(signal, false)
       const url = libraries[folders.indexOf(folder)]
       if (!url) throw new Error('Missing folder')
-      const result = await readMountedFolder(url, recursive, signal, !attempt, (count, tracks) => {
-        if (!signal.aborted) report(count.toLocaleString() + ' folders · ' + trackCount(tracks))
+      const result = await readMountedFolder(url, recursive, signal, !attempt, (count, tracks, total, path) => {
+        if (!signal.aborted) report(folderReading(folder, count, tracks, total, path))
       })
       if (!signal.aborted) show({ ...result, library })
     }
@@ -40,15 +42,16 @@ export function MountedPreview({ folder, ...props }: BuildProps & { folder: stri
   function refresh() {
     show(undefined)
     fail(false)
-    report('Reading folder…')
+    report(folderReading(folder))
     retry(value => value + 1)
   }
   if (source?.tracks.length) return <PlaylistBuilder {...props} source={source} refresh={refresh} />
   return <div className="folder-loader">
     <FolderOpen />
     <strong>{folder}</strong>
-    <p role="status">{failed ? 'Folder unavailable. Check the mounted share and retry.' :
-      source ? recursive ? 'No supported tracks found.' : 'No tracks at the top level. Go back and enable Include subfolders.' : progress}</p>
+    {failed || source ? <p role="status">{failed ? 'Folder unavailable. Check the mounted share and retry.' :
+      recursive ? 'No supported tracks found.' : 'No tracks at the top level. Go back and enable Include subfolders.'}</p>
+      : <LoadMeter task={progress} />}
     <div>
       <button className="outline" onClick={props.back}>{failed || source ? 'Back' : 'Cancel scan'}</button>
       {(failed || source) && <button className="accent" onClick={refresh}><RefreshCw />Retry</button>}

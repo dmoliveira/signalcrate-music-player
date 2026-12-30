@@ -20,7 +20,11 @@ import { SkinGallery } from './Skins'
 import { MiniPlayer, usePopout } from './Popout'
 import { Meter, TrackTitle } from './Display'
 import { Progress } from './Progress'
+import { LoadMeter } from './LoadMeter'
+import { folderReading, type Reading } from './loading'
+import type { Progress as ScanProgress } from './manifest'
 import { OnlinePanel } from './OnlinePanel'
+import { rainwave, rainwavePage } from './rainwave'
 import { droppedLink, listLimit, stationDraft, type OnlineDraft } from './online'
 import { Jump } from './JumpPanel'
 import { Jacket } from './Jacket'
@@ -172,7 +176,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const localLibrary = useRef('')
   const mountedNames = useRef(new Set<string>())
   const [busy, setBusy] = useState(false)
-  const [reading, setReading] = useState('')
+  const [reading, setReading] = useState<Reading>()
   const scanRequest = useRef<AbortController>(null)
   const [available, setAvailable] = useState(new Set<string>())
   const [saved, setSaved] = useState(new Set<string>())
@@ -381,11 +385,17 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     setNotice(result.skipped ? 'Some items could not be read. Previous playlist entries were kept.' : '')
     return true
   }
+  function scanProgress(request: AbortController, folder: string): ScanProgress {
+    const started = Date.now()
+    return (folders, tracks, total, path) => {
+      if (!request.signal.aborted) setReading({ ...folderReading(folder, folders, tracks, total, path), started })
+    }
+  }
   function cancelScan() {
     scanRequest.current?.abort()
     scanRequest.current = null
     setBusy(false)
-    setReading('')
+    setReading(undefined)
     setNotice('Scan stopped. You can refresh the folder in Music sources.')
   }
   function disconnectDrive(expired = false) {
@@ -441,12 +451,12 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
     scanRequest.current = request
     setBusy(true)
     setNotice('')
-    setReading('Connecting to the mounted folder…')
+    setReading({ label: 'Connecting to folder', item: selected })
     try {
       const { library, libraries, folders: names, initial } = await connectLauncher(request.signal)
       const choose = mode === 'choose'
       localLibrary.current = library
-      if (choose) setReading('Choose a folder on your Mac…')
+      if (choose) setReading({ label: 'Choose a folder on your Mac' })
       const urls = choose ? [await chooseMountedFolder(library, request.signal)] :
         selected ? [libraries[names.indexOf(selected)]] :
           restoreSources(names, p.folders, initial)
@@ -460,14 +470,9 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         const name = names[libraries.indexOf(url ?? '')] || 'Selected folder'
         if (!url || request.signal.aborted) return
         try {
-          const progress = (folders: number, tracks: number) => {
-            if (request.signal.aborted) return
-            setReading((urls.length > 1 ? name + ' · ' : '') + folders.toLocaleString() + (folders === 1 ? ' folder' : ' folders') +
-              ' · ' + tracks.toLocaleString() + (tracks === 1 ? ' track' : ' tracks'))
-          }
           if (p.includeSubfolders && (choose || (!p.tracks.length && mode !== 'refresh'))) {
             // Expose top-level songs immediately while the rest of the share is being read.
-            const preview = await readMountedFolder(url, false, request.signal, true, progress)
+            const preview = await readMountedFolder(url, false, request.signal, true, scanProgress(request, name))
             if (request.signal.aborted) return
             if (choose && selected && preview.folder !== selected) { setNotice('Choose the folder named ' + selected + ' to reconnect.'); return }
             if (preview.tracks.length) {
@@ -476,8 +481,8 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
               setLocalName(preview.folder)
             }
           }
-          setReading(p.includeSubfolders ? 'Reading subfolders…' : 'Reading folder…')
-          const result = await readMountedFolder(url, p.includeSubfolders, request.signal, mode === 'restore', progress)
+          setReading(folderReading(name))
+          const result = await readMountedFolder(url, p.includeSubfolders, request.signal, mode === 'restore', scanProgress(request, name))
           if (request.signal.aborted) return
           if (choose && selected && result.folder !== selected) { setNotice('Choose the folder named ' + selected + ' to reconnect.'); return }
           // A reused index can restore access but is never proof a track has disappeared.
@@ -506,7 +511,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       if (!request.signal.aborted) {
         scanRequest.current = null
         setBusy(false)
-        setReading('')
+        setReading(undefined)
       }
     }
   }
@@ -549,16 +554,25 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       return
     }
     setBusy(true)
+    const request = new AbortController()
+    scanRequest.current = request
     try {
       for (const dir of dirs) {
-        const result = await scanDropped(dir, p.includeSubfolders)
+        const result = await scanDropped(dir, p.includeSubfolders, scanProgress(request, dir.name), request.signal)
+        if (request.signal.aborted) return
         addFolder(dir.name, result, false, p.list)
       }
       const songs = input.filter((_, index) => entries[index]?.isFile)
       if (songs.length) addFiles(songs, false)
     } catch {
-      setNotice('This folder could not be read. Check the share or try the browser folder picker.')
-    } finally { setBusy(false) }
+      if (!request.signal.aborted) setNotice('This folder could not be read. Check the share or try the browser folder picker.')
+    } finally {
+      if (scanRequest.current === request) {
+        scanRequest.current = null
+        setReading(undefined)
+        setBusy(false)
+      }
+    }
   }
   function addDirectory() {
     if (busy) return
@@ -577,6 +591,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       return
     }
     setBusy(true)
+    const request = new AbortController()
     try {
       let handle = name ? folders.current.get(name) : undefined
       if (!handle) handle = await folderPicker({ mode: 'read' })
@@ -593,7 +608,11 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         setNotice('A different folder already uses this name. Choose a uniquely named folder.')
         return
       }
-      const result = await scan(handle, p.includeSubfolders)
+      scanRequest.current = request
+      const result = await scan(handle, p.includeSubfolders, scanProgress(request, handle.name), request.signal)
+      if (request.signal.aborted) return
+      scanRequest.current = null
+      setReading(undefined)
       if (!addFolder(handle.name, result, false, name ? undefined : p.list)) return
       recordScan(handle.name, { scannedAt: Date.now(), skipped: result.skipped })
       folders.current.set(handle.name, handle)
@@ -607,7 +626,13 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setNotice('Folder unavailable. Check the connection or use the Mac launcher in Music sources.')
       }
-    } finally { setBusy(false) }
+    } finally {
+      if (!request.signal.aborted) {
+        scanRequest.current = null
+        setReading(undefined)
+        setBusy(false)
+      }
+    }
   }
   function addName(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -655,7 +680,10 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
   const settings = (title: string, icon: ReactNode, pressed: boolean, action: () => void, disabled = false) =>
     <button disabled={disabled} aria-label={title} data-tip={title} aria-pressed={pressed} onClick={action}>{icon}</button>
   const connect = isLauncher && !localName
-  const scanStatus = reading || 'Reading folder…'
+  const scanStatus = reading ?? { label: 'Waiting for folder access' }
+  const scanMeter = <LoadMeter task={scanStatus}>
+    {scanRequest.current && <button aria-label="Cancel scan" data-tip="Cancel scan" onClick={cancelScan}><X /></button>}
+  </LoadMeter>
   const favorite = track && p.favorites.includes(track.id)
   const deckStyle = (p.compact ? ' compact' : '') + (p.showQueue ? '' : ' single') + (dragging ? ' dragging' : '')
   return <div className={'deck' + deckStyle}
@@ -728,6 +756,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
                 !!favorite, () => update(prev => toggleFavorite(prev, track.id)))}
             </div>
             <span className="source">{buffering ? online?.status === 'connecting' ? 'Connecting…' : 'Buffering…'
+              : online?.item.url === rainwave.url ? 'OC ReMix · ' + (online.track.artist || 'Rainwave')
               : online ? (online.direct ? 'Direct · ' : online.live ? 'Radio · ' : 'Online · ') + online.track.source : track
               ? trackContext(track)
               : 'Files, network folders and radio'}</span>
@@ -776,19 +805,22 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             () => update({ showQueue: p.compact || !p.showQueue, compact: false }))}
         </div>
       </section>
-      {online && (online.problem || online.direct || online.status === 'waiting') && <div className="online-message" role="status">
-        <span>{online.problem || (online.status === 'waiting' ? 'Waiting for the stream…' : 'Direct playback · This host does not allow effects or live meters.')}</span>
+      {busy && modal !== 'sources' && scanMeter}
+      {playback.loading && <LoadMeter delayed key={playback.loading.item} task={playback.loading}>
+        {playback.slow && <button className="outline" onClick={() => void playback.retry()}><RefreshCw />Retry</button>}
+      </LoadMeter>}
+      {online && (online.problem || (online.direct && online.status === 'playing') || online.status === 'waiting') && <div className="online-message" role="status">
+        <span>{online.problem || (online.status === 'waiting' ? 'Waiting for the stream…' : 'Direct playback · Effects and live meters are unavailable.')}</span>
         {(online.problem || online.status === 'waiting') && <button className="outline" onClick={() => playback.retry()}>Retry</button>}
-        {online.problem && <a target="_blank" rel="noreferrer" href={online.item.url}>Open link</a>}
+        {online.problem && <a target="_blank" rel="noreferrer" href={online.item.url === rainwave.url ? rainwavePage : online.item.url}>
+          {online.item.url === rainwave.url ? 'Open Rainwave' : 'Open link'}
+        </a>}
       </div>}
       {p.showEq && !p.compact && !online?.direct && <Equalizer profile={p} analyzer={playing && motion && !room ? engine.current?.analyzer : undefined} update={update} openSpace={() => setModal('space')} />}
     </div>
-    {(notice || error || playback.slow) && !busy && <div className="notice" role="status">
-      {error ? <><span>{error}</span><button className="outline" onClick={() => setModal('profiles')}>Profiles</button></> : (playback.slow ? <>
-        <span>Waiting for audio from {track?.source || 'your source'}…</span>
-        <button className="outline" onClick={() => void playback.retry()}><RefreshCw />Retry</button>
-      </> : notice)}
-      {!playback.slow && !error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
+    {(notice || error) && !busy && !playback.loading && <div className="notice" role="status">
+      {error ? <><span>{error}</span><button className="outline" onClick={() => setModal('profiles')}>Profiles</button></> : notice}
+      {!error && <button aria-label="Dismiss" onClick={() => setNotice('')}><X /></button>}
     </div>}
     {p.showQueue && !p.compact && <Playlist profile={p} update={update} index={index} available={available}
       playing={playing && !online} cover={cover} online={!!online} play={playback.play} busy={busy} subfolders={subfolders}
@@ -805,9 +837,7 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
         <FolderOpen /><span className="source-text">Music sources</span>
         {localName && !busy && <span className="connected"><i />{mountedNames.current.size > 1 ? mountedNames.current.size + ' folders' : localName}</span>}
       </button>
-      {busy && <div className="scan-status"><i /><span role="status">{scanStatus}</span>
-        {scanRequest.current && <button aria-label="Cancel scan" data-tip="Cancel scan" onClick={cancelScan}><X /></button>}
-      </div>}
+
       <button className="cache-link" data-tip="Playback cache" aria-label="Playback cache" onClick={() => setModal('cache')}>
         <HardDrive />{p.cacheMiB ? (cache.bytes / 1048576).toFixed(1) + ' / ' + p.cacheMiB + ' MiB' : 'Cache off'}
       </button>
@@ -1019,15 +1049,14 @@ function Deck({ profile: p, update, profiles, select, create, error, motion }: P
             <a href={release + '/releases/latest/download/SignalCrate-Mac.zip'}>Download for Mac</a>
           </div>
         </div>}
-        {(notice || busy) && <p role="status">{busy ? scanStatus : notice}</p>}
-        {busy && scanRequest.current && <button className="outline" onClick={cancelScan}>Cancel scan</button>}
+        {busy ? scanMeter : notice && <p role="status">{notice}</p>}
       </>}
       {modal === 'help' && <>
         <p>Choose Add folder or files → Explore to preview a mounted folder before adding anything. Browse subfolders or select a repeated filename such as “master”. Build from library works with tracks already added.</p>
         <p>Choose Google Drive in Add music. Open a mounted folder with Drive for desktop or connect in your browser. Choose Explore this folder to preview music.</p>
         <p>Choose audio files or a mounted folder. Filter by folder to play its tracks in order. Drag rows to reorder the full playlist.</p>
         <p>If the browser blocks a mounted folder, use the Mac launcher in Music sources. It opens a local copy of the player with the folder connected.</p>
-        <p>Press R for radio or drop a link onto the player to review it. Preview station lists from M3U and PLS files or links. Pause disconnects a live station. Use the stop icon beside the clock to return to your local track.</p>
+        <p>Press R and choose Play on OC ReMix Radio for Rainwave’s live broadcast. You can also drop a link onto the player to review it. Preview station lists from M3U and PLS files or links. Pause disconnects a live station. Use the stop icon beside the clock to return to your local track.</p>
         <p>Press J to jump to any track. Use the arrow keys, then Enter to play or Shift+Enter to queue it next. Click the duration to switch to time remaining.</p>
         <p>Press B to browse folders and playlists. Fresh picks draws up to 25 connected tracks outside your recent history. Open a collection to play, queue or save any filtered selection.</p>
         <p>Open Listening room with the record button or V. Choose Aurora for a landscape or Cascade for a rolling spectrum. Lower frequencies are on the left, and the newest reading is at the front. Press H to hide the controls and click anywhere to bring them back. Press Escape to return.</p>

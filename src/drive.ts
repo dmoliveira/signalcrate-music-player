@@ -1,5 +1,6 @@
 import { byPath, describe, supported } from './files.ts'
 import type { DriveFolder, Profile, Track } from './model.ts'
+import type { Progress } from './manifest.ts'
 import type { DriveAudio } from './stream'
 
 export const driveScope = 'https://www.googleapis.com/auth/drive.readonly'
@@ -144,7 +145,7 @@ export function driveRoot(profile: Profile, item: DriveItem): DriveFolder {
 }
 
 export async function scanDrive(session: DriveSession, root: DriveItem, drive: DriveFolder, recursive: boolean,
-  signal: AbortSignal, progress: (folders: number, tracks: number) => void): Promise<DrivePreview> {
+  signal: AbortSignal, progress: Progress): Promise<DrivePreview> {
   const tracks: Track[] = []
   const handles = new Map<string, DriveAudio>()
   const visited = new Set([root.id])
@@ -153,6 +154,7 @@ export async function scanDrive(session: DriveSession, root: DriveItem, drive: D
   for (let i = 0; i < pending.length; i++) {
     signal.throwIfAborted()
     const { item, path } = pending[i]
+    progress(i, tracks.length, pending.length, path)
     let entries: DriveItem[]
     try {
       entries = await listDrive(session, item, signal)
@@ -186,7 +188,7 @@ export async function scanDrive(session: DriveSession, root: DriveItem, drive: D
         version: entry.version, accessToken: session.accessToken, resourceKey: entry.resourceKey
       })
     }
-    progress(i + 1, tracks.length)
+    progress(i + 1, tracks.length, pending.length, pending[i + 1]?.path ?? path)
   }
   signal.throwIfAborted()
   tracks.sort(byPath)
